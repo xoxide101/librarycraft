@@ -2,8 +2,10 @@
 // LibraryCraft read-only API. Works with SQLite, MariaDB or MySQL through PDO. See docs/DATABASES.md.
 declare(strict_types=1);
 
-$cfgFile = __DIR__ . '/config.php';
-$cfg = is_file($cfgFile) ? require $cfgFile : require __DIR__ . '/config.sample.php';
+$root = dirname(__DIR__);
+$cfgFile = is_file($root . '/librarycraft.server.php') ? $root . '/librarycraft.server.php'
+    : (is_file(__DIR__ . '/config.php') ? __DIR__ . '/config.php' : __DIR__ . '/config.sample.php');
+$cfg = require $cfgFile;
 
 function out($data, int $code = 200, int $cache = 0): void {
     http_response_code($code);
@@ -20,7 +22,7 @@ try {
     $dsn = (string)($cfg['dsn'] ?? '');
     if (strpos($dsn, 'sqlite:') === 0) {
         $path = substr($dsn, 7);
-        if ($path !== '' && $path[0] !== '/' && !preg_match('~^[A-Za-z]:[\\\\/]~', $path)) $path = __DIR__ . '/' . $path;
+        if ($path !== '' && $path[0] !== '/' && !preg_match('~^[A-Za-z]:[\\\\/]~', $path)) $path = (basename($cfgFile) === 'librarycraft.server.php' ? $root : __DIR__) . '/' . $path;
         $pdo = new PDO('sqlite:' . $path, null, null, $opt);
         $driver = 'SQLite';
     } else {
