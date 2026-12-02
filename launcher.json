@@ -1,0 +1,11 @@
+{
+ "name": "LibraryCraft",
+ "icon": "📚",
+ "about": "Dictionary, thesaurus and word tools; a library that grows",
+ "details": "An offline dictionary and thesaurus with four sources (Webster 1913, Concise Oxford, WordNet, modern terms), word lists by level, pattern and anagram search, and Office-style panes.",
+ "group": "Your account and everyday",
+ "order": 70,
+ "entry": "index.html",
+ "status": "alpha",
+ "shot": "launcher.png"
+}

@@ -1,0 +1,412 @@
+#!/usr/bin/env python3
+"""Builds the LibraryCraft data from the source files in ../sources.
+
+Outputs (all in ../data):
+  index.js          every headword (sorted) + source flags, and which prefixes are split into deeper shards
+  lists.js          the word lists (Oxford 3000/5000 by CEFR level, Longman bands, OPAL sublists)
+  s/<prefix>.js     entry shards, loaded on demand by the page (works from file:// too)
+  librarycraft.db   the same data as SQLite (browser SQL or the PHP API can use it)
+  sql/              MariaDB / MySQL schema + CSV files + import script
+
+Run:  python build_data.py            (needs: pypdf for the word-list PDFs)
+"""
+import csv, json, os, re, sqlite3, sys, time, unicodedata, collections
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SRC = HERE.parent / 'sources'
+OUT = HERE.parent / 'data'
+MAX_SHARD = 700_000          # bytes; bigger prefixes are split one letter deeper
+
+FLAG = {'w': 1, 'o': 2, 't': 4, 'g': 8, 'l': 16, 'm': 32}   # webster, oxford, wordnet, modern terms, lists, moby thesaurus
+
+
+def norm(w):
+    return re.sub(r'\s+', ' ', w.strip().lower())
+
+
+def clean(s):
+    s = s.replace('\r', '')
+    s = re.sub(r'[ \t]+', ' ', s)
+    s = re.sub(r'\n\s*', ' ', s)
+    return s.strip()
+
+
+def ascii_key(ch):
+    """First letters of a word for the shard name: a-z only, everything else is _."""
+    d = unicodedata.normalize('NFD', ch)
+    d = ''.join(c for c in d if not unicodedata.combining(c)).lower()
+    return d if d.isascii() and d.isalpha() else '_'
+
+
+def prefix_of(word, n):
+    return ''.join(ascii_key(c) for c in word[:n]).ljust(n, '_')
+
+
+entries = collections.defaultdict(dict)   # word -> {'h':display,'w':[],'o':[],'t':[],'g':[],'l':{}}
+
+
+def E(word):
+    return entries[word]
+
+
+# ---------------------------------------------------------------- Webster 1913
+def load_webster():
+    db = sqlite3.connect(SRC / 'webster1913.db')
+    seen = set()
+    n = 0
+    for word, wtype, dfn in db.execute('select word, wordtype, definition from entries'):
+        key = norm(word)
+        if not key:
+            continue
+        d = clean(dfn)
+        if not d:
+            continue
+        sig = (key, wtype.strip(), d)
+        if sig in seen:
+            continue
+        seen.add(sig)
+        e = E(key)
+        if word.strip() != key and 'h' not in e and word.strip()[:1].isupper():
+            e['h'] = word.strip()
+        e.setdefault('w', []).append([wtype.strip(), d])
+        n += 1
+    return n
+
+
+# ---------------------------------------------------------------- WordNet (thesaurus)
+POS = {'noun': 'n', 'verb': 'v', 'adj': 'a', 'adv': 'r'}
+
+
+def load_wordnet():
+    n = 0
+    with open(SRC / 'wordnet_thesaurus.jsonl', encoding='utf8') as f:
+        for line in f:
+            j = json.loads(line)
+            key = norm(j['word'].replace('_', ' '))
+            if not key:
+                continue
+            m = re.search(r'_(\d+)$', j.get('key', ''))
+            num = int(m.group(1)) if m else 0
+            syn = [s.replace('_', ' ') for s in j.get('synonyms', [])]
+            desc = [d.strip() for d in j.get('desc', []) if d.strip()]
+            E(key).setdefault('t', []).append([POS.get(j['pos'], 'n'), num, syn, desc])
+            n += 1
+    for e in entries.values():
+        if 't' in e:
+            e['t'].sort(key=lambda s: ('nvar'.index(s[0]), s[1]))
+            e['t'] = [[s[0], s[2], s[3]] for s in e['t']]
+    return n
+
+
+# ---------------------------------------------------------------- Concise Oxford
+def load_oxford():
+    txt = (SRC / 'concise_oxford.txt').read_text(encoding='utf8', errors='replace')
+    n = 0
+    for block in re.split(r'\n\s*\n', txt):
+        block = block.strip()
+        m = re.match(r'^(\S.*?)\s{2,}(\S.*)$', block, re.S)
+        if not m:
+            continue
+        head, rest = m.group(1).strip(), clean(m.group(2))
+        key = norm(head)
+        if not key:
+            continue
+        etym = ''
+        em = re.search(r'\s*\[([^\]]*)\]?\s*$', rest)
+        if em:
+            etym = em.group(1).strip()
+            rest = rest[:em.start()].strip()
+        rest = rest.replace('*', '')
+        E(key).setdefault('o', []).append([rest, etym])
+        n += 1
+    return n
+
+
+# ---------------------------------------------------------------- modern & specialist terms
+def load_modern():
+    data = json.load(open(SRC / 'modern_terms.json', encoding='utf8'))
+    n = 0
+    for term, defs in data.items():
+        key = norm(term)
+        if not key:
+            continue
+        e = E(key)
+        if term.strip() != key and 'h' not in e and (term.strip()[:1].isupper() or ' ' in term):
+            e['h'] = term.strip()
+        for d in defs:
+            d = clean(d)
+            if d:
+                e.setdefault('g', []).append(d)
+                n += 1
+    return n
+
+
+
+# ---------------------------------------------------------------- Moby Thesaurus II (public domain, Grady Ward)
+def load_moby():
+    """30k root words with ~2.5M related terms. Roots keep their list ('m'); other known headwords get the roots that mention them ('mr')."""
+    roots = {}
+    for line in open(SRC / 'moby_thesaurus.txt', encoding='utf-8', errors='replace'):
+        parts = [norm(x) for x in line.rstrip('\n').split(',')]
+        if len(parts) < 2 or not parts[0]:
+            continue
+        root, syn = parts[0], []
+        seen = {root}
+        for s in parts[1:]:
+            if s and s not in seen:
+                seen.add(s); syn.append(s)
+        if syn:
+            roots[root] = syn
+    for r, syn in roots.items():
+        E(r)['m'] = syn
+    rev = collections.defaultdict(list)
+    for r in sorted(roots, key=lambda k: len(roots[k])):
+        for s in roots[r]:
+            if s in entries and s not in roots and len(rev[s]) < 10:
+                rev[s].append(r)
+    for s, lst in rev.items():
+        entries[s]['mr'] = lst
+    return len(roots)
+# ---------------------------------------------------------------- word lists (PDF)
+LEVELS = ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')
+POSRE = (r'(?:modal v|auxiliary v|linking v|indefinite article|definite article|infinitive marker|number|'
+         r'n|v|adj|adv|prep|pron|conj|det|exclam)')
+OX_LINE = re.compile(r'^(?P<w>[^\s].*?)\s+(?P<pos>' + POSRE + r'\b\.?)(?:.*?)\s*(?P<lvl>[ABC][12])$')
+LM_LINE = re.compile(r'^(?P<w>[^\s].*?)\s+(?P<pos>' + POSRE + r'\b\.?)(?:.*?)\s+(?P<tags>[SW][123](?:\s*,\s*[SW][123])*)$')
+OPAL_LINE = re.compile(r'^(?P<w>[A-Za-z\'’ -]+?)\s+(?:n|v|adj|adv|prep|pron|conj|det|exclam|modal v)\b')
+
+
+def pdf_lines(name):
+    import pypdf
+    r = pypdf.PdfReader(str(SRC / name))
+    for page in r.pages:
+        for ln in (page.extract_text() or '').splitlines():
+            yield ln.strip()
+
+
+lists = {'ox3': {}, 'ox5': {}, 'lm': {}, 'opw': {}, 'ops': {}}
+
+
+def load_lists():
+    miss = collections.Counter()
+    for fname, lst in (('Oxford_3000.pdf', 'ox3'), ('Oxford_5000.pdf', 'ox5')):
+        for ln in pdf_lines(fname):
+            m = OX_LINE.match(ln)
+            if not m:
+                if re.search(r'\b[ABC][12]$', ln):
+                    miss[fname] += 1
+                continue
+            for w in re.split(r',\s*', m.group('w')):
+                w = norm(re.sub(r'\d+$', '', w))
+                if w:
+                    lists[lst].setdefault(w, m.group('lvl'))
+    last = None
+    for ln in pdf_lines('Longman_Communication_3000.pdf'):
+        m = LM_LINE.match(ln)
+        if not m:
+            # a wrapped entry: the word was on the previous line and only the tags (and maybe a part of speech) are left
+            tm = re.search(r'((?:[SW][123])(?:\s*,\s*[SW][123])*)$', ln)
+            if tm and last and (len(ln) == len(tm.group(1)) or re.match(r'^[a-z ]+\s+' + re.escape(tm.group(1)) + '$', ln)):
+                lists['lm'][last] = sorted(set(lists['lm'].get(last, [])) | set(re.findall(r'[SW][123]', tm.group(1))))
+            elif tm:
+                miss['longman'] += 1
+            continue
+        w = norm(m.group('w'))
+        last = w
+        tags = sorted(set(re.findall(r'[SW][123]', m.group('tags'))))
+        old = lists['lm'].get(w, [])
+        lists['lm'][w] = sorted(set(old) | set(tags))
+    for fname, lst in (('OPAL_written_single_words.pdf', 'opw'), ('OPAL_spoken_single_words.pdf', 'ops')):
+        sub = None
+        for ln in pdf_lines(fname):
+            m = re.match(r'^Sublist\s+(\d+)', ln)
+            if m:
+                sub = int(m.group(1))
+                continue
+            m = OPAL_LINE.match(ln)
+            if m and sub:
+                lists[lst].setdefault(norm(m.group('w')), sub)
+    for lst, d in lists.items():
+        for w, v in d.items():
+            e = E(w)
+            e.setdefault('l', {})[lst] = v
+    return {k: len(v) for k, v in lists.items()}, miss
+
+
+# ---------------------------------------------------------------- writing
+def flag_of(e):
+    return sum(FLAG[k] for k in FLAG if e.get(k) or (k == 'm' and e.get('mr')))
+
+
+def js_json(o):
+    return json.dumps(o, ensure_ascii=False, separators=(',', ':')).replace('\u2028', '\\u2028').replace('\u2029', '\\u2029')
+
+
+def write_shards(words):
+    shard_dir = OUT / 's'
+    shard_dir.mkdir(parents=True, exist_ok=True)
+    for f in shard_dir.glob('*.js'):
+        f.unlink()
+    splits = set()
+    groups = {}
+
+    def place(ws, depth):
+        by = collections.defaultdict(list)
+        for w in ws:
+            by[prefix_of(w, depth) if len(w) >= depth else prefix_of(w, depth)].append(w)
+        for p, lst in by.items():
+            size = sum(len(js_json(entries[w])) + len(w) + 4 for w in lst)
+            if size > MAX_SHARD and depth < 6 and p not in splits:
+                splits.add(p)
+                inner = [w for w in lst if len(w) > depth]
+                rest = [w for w in lst if len(w) <= depth]
+                groups[p + '_'] = groups.get(p + '_', []) + rest
+                place(inner, depth + 1)
+            else:
+                groups[p] = groups.get(p, []) + lst
+
+    place(words, 2)
+    total = 0
+    biggest = (0, '')
+    for p, lst in groups.items():
+        body = {w: {k: v for k, v in entries[w].items()} for w in lst}
+        txt = 'LC.s(%s,%s);\n' % (js_json(p), js_json(body))
+        (shard_dir / (p + '.js')).write_text(txt, encoding='utf8')
+        total += len(txt.encode('utf8'))
+        biggest = max(biggest, (len(txt.encode('utf8')), p))
+    return sorted(splits), len(groups), total, biggest
+
+
+def write_index(words, splits, stats):
+    flags = ''.join(chr(48 + flag_of(entries[w])) for w in words)
+    txt = 'LC.index(%s);\n' % js_json({'words': '\n'.join(words), 'flags': flags, 'splits': splits, 'stats': stats})
+    (OUT / 'index.js').write_text(txt, encoding='utf8')
+    return len(txt.encode('utf8'))
+
+
+def write_lists():
+    out = {}
+    for name in ('ox3', 'ox5'):
+        by = collections.defaultdict(list)
+        for w, lv in lists[name].items():
+            by[lv].append(w)
+        out[name] = {lv: sorted(by[lv]) for lv in LEVELS if lv in by}
+    by = collections.defaultdict(list)
+    for w, tags in lists['lm'].items():
+        for t in tags:
+            by[t].append(w)
+    out['lm'] = {t: sorted(v) for t, v in sorted(by.items())}
+    for name in ('opw', 'ops'):
+        by = collections.defaultdict(list)
+        for w, sub in lists[name].items():
+            by[str(sub)].append(w)
+        out[name] = {k: sorted(v) for k, v in sorted(by.items(), key=lambda kv: int(kv[0]))}
+    (OUT / 'lists.js').write_text('LC.lists(%s);\n' % js_json(out), encoding='utf8')
+
+
+def write_sqlite(words):
+    p = OUT / 'librarycraft.db'
+    if p.exists():
+        p.unlink()
+    db = sqlite3.connect(p)
+    db.executescript('''
+    CREATE TABLE words(word TEXT PRIMARY KEY, head TEXT, flags INTEGER);
+    CREATE TABLE webster(word TEXT, wtype TEXT, def TEXT);
+    CREATE TABLE oxford(word TEXT, def TEXT, etym TEXT);
+    CREATE TABLE senses(word TEXT, sense INTEGER, pos TEXT, synonyms TEXT, gloss TEXT);
+    CREATE TABLE modern(word TEXT, def TEXT);
+    CREATE TABLE wordlists(word TEXT, list TEXT, level TEXT);
+    CREATE TABLE moby(word TEXT, kind TEXT, terms TEXT);
+    ''')
+    for w in words:
+        e = entries[w]
+        db.execute('insert into words values(?,?,?)', (w, e.get('h', ''), flag_of(e)))
+        for t, d in e.get('w', []):
+            db.execute('insert into webster values(?,?,?)', (w, t, d))
+        for d, et in e.get('o', []):
+            db.execute('insert into oxford values(?,?,?)', (w, d, et))
+        for i, (pos, syn, desc) in enumerate(e.get('t', [])):
+            db.execute('insert into senses values(?,?,?,?,?)', (w, i, pos, '\t'.join(syn), '\t'.join(desc)))
+        for d in e.get('g', []):
+            db.execute('insert into modern values(?,?)', (w, d))
+        if e.get('m'):
+            db.execute('insert into moby values(?,?,?)', (w, 'root', '\t'.join(e['m'])))
+        if e.get('mr'):
+            db.execute('insert into moby values(?,?,?)', (w, 'rev', '\t'.join(e['mr'])))
+        for lst, lv in e.get('l', {}).items():
+            db.execute('insert into wordlists values(?,?,?)', (w, lst, ','.join(lv) if isinstance(lv, list) else str(lv)))
+    db.executescript('''
+    CREATE INDEX i_webster ON webster(word); CREATE INDEX i_oxford ON oxford(word);
+    CREATE INDEX i_senses ON senses(word); CREATE INDEX i_modern ON modern(word); CREATE INDEX i_lists ON wordlists(word); CREATE INDEX i_moby ON moby(word);
+    ''')
+    db.commit()
+    db.execute('VACUUM')
+    db.close()
+    return p.stat().st_size
+
+
+def write_mariadb(words):
+    d = OUT / 'sql'
+    d.mkdir(exist_ok=True)
+
+    def wr(name, rows):
+        with open(d / name, 'w', encoding='utf8', newline='') as f:
+            w = csv.writer(f, quoting=csv.QUOTE_ALL, lineterminator='\n', escapechar='\\')
+            for r in rows:
+                w.writerow(r)
+    wr('words.csv', ((w, entries[w].get('h', ''), flag_of(entries[w])) for w in words))
+    wr('webster.csv', ((w, t, x) for w in words for t, x in entries[w].get('w', [])))
+    wr('oxford.csv', ((w, x, et) for w in words for x, et in entries[w].get('o', [])))
+    wr('senses.csv', ((w, i, p, '\t'.join(s), '\t'.join(g)) for w in words for i, (p, s, g) in enumerate(entries[w].get('t', []))))
+    wr('modern.csv', ((w, x) for w in words for x in entries[w].get('g', [])))
+    wr('moby.csv', [(w, k, '\t'.join(entries[w][f])) for w in words for k, f in (('root', 'm'), ('rev', 'mr')) if entries[w].get(f)])
+    wr('wordlists.csv', ((w, k, ','.join(v) if isinstance(v, list) else v) for w in words for k, v in entries[w].get('l', {}).items()))
+    (d / 'schema.sql').write_text('''-- LibraryCraft schema for MariaDB / MySQL (utf8mb4). Import with import.sh or import.ps1.
+CREATE DATABASE IF NOT EXISTS librarycraft CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+USE librarycraft;
+DROP TABLE IF EXISTS words, webster, oxford, senses, modern, wordlists, moby;
+CREATE TABLE words(word VARCHAR(191) NOT NULL PRIMARY KEY, head VARCHAR(191) NOT NULL DEFAULT '', flags TINYINT UNSIGNED NOT NULL DEFAULT 0) ENGINE=InnoDB;
+CREATE TABLE webster(word VARCHAR(191) NOT NULL, wtype VARCHAR(64) NOT NULL, def MEDIUMTEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
+CREATE TABLE oxford(word VARCHAR(191) NOT NULL, def TEXT NOT NULL, etym TEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
+CREATE TABLE senses(word VARCHAR(191) NOT NULL, sense INT NOT NULL, pos CHAR(1) NOT NULL, synonyms MEDIUMTEXT NOT NULL, gloss MEDIUMTEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
+CREATE TABLE modern(word VARCHAR(191) NOT NULL, def TEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
+CREATE TABLE wordlists(word VARCHAR(191) NOT NULL, list VARCHAR(8) NOT NULL, level VARCHAR(32) NOT NULL, KEY(word), KEY(list)) ENGINE=InnoDB;
+CREATE TABLE moby(word VARCHAR(191) NOT NULL, kind VARCHAR(4) NOT NULL, terms MEDIUMTEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
+''', encoding='utf8')
+    load = ''.join(
+        "LOAD DATA LOCAL INFILE '%s.csv' INTO TABLE %s CHARACTER SET utf8mb4 FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '\"' ESCAPED BY '\\\\' LINES TERMINATED BY '\\n';\n" % (t, t)
+        for t in ('words', 'webster', 'oxford', 'senses', 'modern', 'wordlists', 'moby'))
+    (d / 'load.sql').write_text('USE librarycraft;\n' + load, encoding='utf8')
+    (d / 'import.sh').write_text('#!/bin/sh\n# Usage: ./import.sh [mysql options, e.g. -h HOST -u USER -p]\ncd "$(dirname "$0")"\nmysql --local-infile=1 "$@" < schema.sql && mysql --local-infile=1 "$@" < load.sql\n', encoding='utf8')
+    (d / 'import.ps1').write_text('# Usage: .\\import.ps1 -h HOST -u USER -p   (needs the mysql / mariadb client on PATH)\nSet-Location $PSScriptRoot\nGet-Content schema.sql -Raw | mysql --local-infile=1 @args\nGet-Content load.sql -Raw | mysql --local-infile=1 @args\n', encoding='utf8')
+
+
+def main():
+    t0 = time.time()
+    OUT.mkdir(exist_ok=True)
+    stats = {}
+    stats['webster'] = load_webster(); print('webster definitions', stats['webster'])
+    stats['wordnet'] = load_wordnet(); print('wordnet senses', stats['wordnet'])
+    stats['oxford'] = load_oxford(); print('oxford entries', stats['oxford'])
+    stats['modern'] = load_modern(); print('modern terms', stats['modern'])
+    stats['moby'] = load_moby(); print('moby roots', stats['moby'])
+    try:
+        stats['lists'], miss = load_lists(); print('word lists', stats['lists'], 'unmatched level lines', dict(miss))
+    except ImportError:
+        print('pypdf missing: word lists skipped (pip install pypdf)'); stats['lists'] = {}
+    words = sorted(w for w in entries if w)
+    stats['words'] = len(words)
+    splits, nshards, shard_bytes, biggest = write_shards(words)
+    stats['shards'] = nshards
+    stats['built'] = time.strftime('%Y-%m-%d')
+    ib = write_index(words, splits, stats)
+    write_lists()
+    sq = write_sqlite(words)
+    write_mariadb(words)
+    print('headwords', len(words), '| shards', nshards, '%.1f MB' % (shard_bytes / 1e6), '| biggest', biggest, '| splits', len(splits))
+    print('index.js %.1f MB | sqlite %.1f MB | %.0fs' % (ib / 1e6, sq / 1e6, time.time() - t0))
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,853 @@
+/* LibraryCraft UI: Dictionary & Thesaurus. Ribbon, panes, pages. No build step; works from a server or from file://. */
+(function () {
+  'use strict';
+  const LC = window.LC;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('lc.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('lc.' + k, JSON.stringify(v)); } catch (e) { /* private mode: keep going */ } }
+  };
+  function h(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    if (attrs) for (const k in attrs) {
+      const v = attrs[k];
+      if (v === false || v == null) continue;
+      if (k === 'class') e.className = v;
+      else if (k === 'text') e.textContent = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? '' : v);
+    }
+    kids.flat().forEach(c => { if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c))); });
+    return e;
+  }
+  const fmtN = n => n >= 1000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(n);
+  const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+  let toastTimer = 0;
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 1800);
+    $('#live').textContent = msg;
+  }
+  async function copyText(text, msg) {
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) { const ta = h('textarea', { style: 'position:fixed;left:-999px' }); ta.value = text; document.body.append(ta); ta.select(); try { document.execCommand('copy'); } catch (er) { /* nothing more to try */ } ta.remove(); }
+    toast(msg || 'Copied');
+  }
+  function download(name, text, type) {
+    const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: type || 'text/plain' })), download: name });
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  // ---------------------------------------------------------------- state
+  const DEFAULTS = { theme: 'auto', zoom: 100, width: 'normal', src: { o: 1, t: 1, w: 1, g: 1 }, ety: true, ex: true, gl: true, flat: false, posf: 'all', tsrc: { t: 1, m: 1 }, left: true, right: true, tab: 'home', seg: 'near', font: 'serif' };
+  const S = {
+    set: Object.assign({}, DEFAULTS, store.get('settings', {})),
+    word: null, entry: null, view: 'start',
+    recent: store.get('recent', []),
+    lists: store.get('lists', { Saved: [] }),
+    find: { mode: 'pattern', q: '', min: '', max: '', common: true, list: '' },
+    depth: 0, maxDepth: 0, closed: {}
+  };
+  S.set.src = Object.assign({}, DEFAULTS.src, S.set.src);
+  S.set.tsrc = Object.assign({}, DEFAULTS.tsrc, S.set.tsrc);
+  if (!S.lists.Saved) S.lists.Saved = [];
+  const saveSet = () => store.set('settings', S.set);
+  const saveLists = () => store.set('lists', S.lists);
+
+  const SRC = {
+    o: { name: 'Concise Oxford', cls: 'o', blurb: 'compact, modern wording' },
+    t: { name: 'WordNet', cls: 't', blurb: 'meanings and synonym sets' },
+    w: { name: "Webster's 1913", cls: 'w', blurb: 'full, classic definitions' },
+    g: { name: 'Modern & specialist terms', cls: 'g', blurb: 'newer words, slang, technical terms' }
+  };
+  const SRC_ORDER = ['o', 't', 'w', 'g'];
+  const POS = { n: 'noun', v: 'verb', a: 'adjective', r: 'adverb' };
+  const WTYPE = {
+    'n.': 'noun', 'a.': 'adjective', 'v. t.': 'transitive verb', 'v. i.': 'intransitive verb', 'p. pr. & vb. n.': 'present participle & verbal noun',
+    'imp. & p. p.': 'past tense & past participle', 'adv.': 'adverb', 'pl.': 'plural', 'n. pl.': 'plural noun', 'superl.': 'superlative', 'v.': 'verb',
+    'v. t. & i.': 'verb (transitive & intransitive)', 'v. i. & t.': 'verb (intransitive & transitive)', 'prep.': 'preposition', 'p. p.': 'past participle',
+    'imp.': 'past tense', 'a. & n.': 'adjective & noun', 'interj.': 'interjection', 'n. & v.': 'noun & verb', 'a. & adv.': 'adjective & adverb',
+    'p. p. & a.': 'past participle & adjective', 'pron.': 'pronoun', 'n. sing. & pl.': 'noun (singular & plural)', 'p. a.': 'participial adjective',
+    'conj.': 'conjunction', 'comp.': 'comparative', 'a. pron.': 'adjective pronoun', 'adv. & conj.': 'adverb & conjunction', 'prep. & adv.': 'preposition & adverb'
+  };
+  const LIST_LABEL = {
+    ox3: v => 'Oxford 3000 · ' + v, ox5: v => 'Oxford 5000 · ' + v, lm: v => 'Longman · ' + v.join(' '),
+    opw: v => 'OPAL written · list ' + v, ops: v => 'OPAL spoken · list ' + v
+  };
+  const LIST_TIP = {
+    ox3: 'In the Oxford 3000: the most important words to learn, with a CEFR level (A1 easiest, C2 hardest).',
+    ox5: 'In the Oxford 5000: the next 2,000 words, B2 to C1.',
+    lm: 'Longman Communication 3000: S = very common in speech, W = very common in writing; 1 = top 1,000, 2 = next 1,000, 3 = next 1,000.',
+    opw: 'Oxford Phrasal Academic Lexicon: written academic vocabulary.',
+    ops: 'Oxford Phrasal Academic Lexicon: spoken academic vocabulary.'
+  };
+
+  // ---------------------------------------------------------------- word links
+  const STOP = new Set('the and for with that this from are was were has have had not but you all any can her his she him its our out who how why too use used into onto upon than then them they their there these those been being also such some more most very over under each other which while when where what will would could should may might shall must one two'.split(' '));
+  const linkCache = new Map();
+  function linkable(w) {
+    if (STOP.has(w) || w.length < 3) return null;
+    if (linkCache.has(w)) return linkCache.get(w);
+    let r = null;
+    if (LC.has(w)) r = w; else if (w.length > 4 && LC.stemOf(w)) r = w;
+    linkCache.set(w, r);
+    return r;
+  }
+  function linkify(text) {
+    const frag = document.createDocumentFragment();
+    const re = /[A-Za-z][A-Za-z'\u2019-]*[A-Za-z]|[A-Za-z]/g;
+    let last = 0, m;
+    while ((m = re.exec(text))) {
+      const w = LC.norm(m[0]);
+      const t = linkable(w);
+      if (!t) continue;
+      if (m.index > last) frag.append(text.slice(last, m.index));
+      frag.append(h('a', { class: 'w', 'data-w': t, role: 'link', tabindex: '0', text: m[0] }));
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) frag.append(text.slice(last));
+    return frag;
+  }
+
+  // ---------------------------------------------------------------- popover menu
+  function openMenu(anchor, items) {
+    const m = $('#menu');
+    m.innerHTML = '';
+    items.forEach(it => {
+      if (it === '-') return m.append(h('hr'));
+      m.append(h('button', { type: 'button', role: 'menuitem', text: it.label, onclick: () => { closeMenu(); it.run(); } }));
+    });
+    const r = anchor.getBoundingClientRect();
+    m.hidden = false;
+    m.style.left = Math.min(r.left, window.innerWidth - m.offsetWidth - 8) + 'px';
+    m.style.top = Math.min(r.bottom + 2, window.innerHeight - m.offsetHeight - 8) + 'px';
+    const first = $('button', m); if (first) first.focus();
+  }
+  function closeMenu() { $('#menu').hidden = true; }
+  document.addEventListener('mousedown', e => { if (!e.target.closest('#menu') && !e.target.closest('[data-menu]')) closeMenu(); });
+
+  // ---------------------------------------------------------------- history (browser history is the back/forward stack)
+  function navTo(state, replace) {
+    const hash = state.w ? '#/w/' + encodeURIComponent(state.w) : '#/';
+    if (replace) history.replaceState(Object.assign({ i: S.depth }, state), '', hash);
+    else { S.depth = (history.state && history.state.i != null ? history.state.i : 0) + 1; history.pushState(Object.assign({ i: S.depth }, state), '', hash); }
+    S.maxDepth = Math.max(S.maxDepth, S.depth);
+    syncRibbon();
+  }
+  window.addEventListener('popstate', e => {
+    const st = e.state || {};
+    S.depth = st.i || 0;
+    if (st.w) lookup(st.w, { nav: false }); else showStart(false);
+    syncRibbon();
+  });
+
+  // ---------------------------------------------------------------- lookup
+  let lookupSeq = 0, busyN = 0;
+  async function lookup(raw, opt) {
+    busyN++; document.body.classList.add('busy');
+    try { return await lookup0(raw, opt); } finally { if (--busyN === 0) document.body.classList.remove('busy'); }
+  }
+  async function lookup0(raw, opt) {
+    opt = opt || {};
+    const q0 = LC.norm(raw);
+    if (!q0) return;
+    if (/[*?]/.test(q0)) { S.find = Object.assign(S.find, { mode: 'pattern', q: q0 }); showFind(true); return; }
+    const seq = ++lookupSeq;
+    const cands = [q0];
+    const sp = LC.stripPunct(q0);
+    if (sp && sp !== q0) cands.push(sp);
+    let word = cands.find(c => LC.has(c)), note = null;
+    if (!word) {
+      for (const c of cands) { const st = LC.stemOf(c); if (st) { word = st; note = { kind: 'stem', from: c, to: st }; break; } }
+    }
+    if (!word) { showMissing(sp || q0, opt); return; }
+    let e;
+    try { e = await LC.entry(word); } catch (err) { showError(err); return; }
+    if (seq !== lookupSeq) return;
+    if (!e) { showMissing(word, opt); return; }
+    S.word = word; S.entry = e; S.view = 'entry';
+    S.recent = [word].concat(S.recent.filter(x => x !== word)).slice(0, 100); store.set('recent', S.recent);
+    if (opt.nav !== false) navTo({ w: word }, opt.replace);
+    document.title = (e.h || word) + ' – LibraryCraft';
+    renderEntry(e, note);
+    renderThesaurus(e);
+    renderLeft();
+    $('#q').value = e.h || word;
+    $('#desk').scrollTop = 0;
+    $('#live').textContent = 'Showing ' + word;
+    syncRibbon();
+    updateStatus();
+  }
+  function showMissing(q, opt) {
+    S.word = null; S.entry = null; S.view = 'missing';
+    const sug = LC.suggest(q, 14);
+    const near = LC.nearby(q, 4, 6).words;
+    setView(h('article', { class: 'page paper' },
+      h('h1', { text: q }),
+      h('p', { class: 'note' }, h('b', { text: 'No entry found. ' }), 'Check the spelling, or try a different form of the word.'),
+      sug.length ? h('div', null, h('h2', { text: 'Did you mean' }), chips(sug)) : null,
+      h('div', null, h('h2', { text: 'Nearby in the alphabet' }), chips(near)),
+      h('p', { class: 'empty', text: 'Tip: use ? for one unknown letter and * for any letters, for example c?t or sere*.' })));
+    document.title = 'LibraryCraft';
+    $('#rightBody').replaceChildren(h('p', { class: 'empty', text: 'Nothing to show.' }));
+    renderLeft(); syncRibbon(); updateStatus();
+  }
+  function showError(err) {
+    setView(h('article', { class: 'page paper' }, h('h1', { text: 'Could not load that entry' }), h('p', { class: 'note', text: String(err && err.message || err) }),
+      h('p', { text: 'The dictionary data files may be missing or still copying. Run build/build_data.py, or check the Data tab.' })));
+  }
+  function chips(words, cur) {
+    return h('div', { class: 'chips' }, words.map(w => {
+      const live = LC.has(w) || (w.indexOf(' ') < 0 && LC.stemOf(w));
+      return live ? h('button', { class: 'chip' + (w === cur ? ' cur' : ''), type: 'button', 'data-w': w, text: w })
+        : h('span', { class: 'chip off', title: 'No dictionary entry', text: w });
+    }));
+  }  function setView(node) { $('#view').replaceChildren(node); }
+
+  // ---------------------------------------------------------------- entry page
+  function splitSenses(text) {
+    const parts = text.split(/\s+(?=\d{1,2}\.\s+[A-Z(\["'\u201c])/);
+    if (parts.length > 1 && /^1\.\s/.test(parts[0])) return parts.map(p => p.replace(/^\d{1,2}\.\s+/, ''));
+    return [text];
+  }
+  function splitOx(text) {
+    const m = text.match(/^((?:(?:[\u2014-]\s*)?(?:n|v|adj|adv|prep|pron|conj|int|abbr|pl|sing|comb|aux v)\.\s*(?:\([^)]*\)\s*)?)+)(.*)$/i);
+    const pos = m ? m[1].trim() : '', rest = m ? m[2] : text;
+    const parts = rest.split(/\s+(?=\d\s+[a-zA-Z(])/);
+    if (parts.length > 1 && /^\d\s/.test(parts[0])) return { pos, senses: parts.map(p => p.replace(/^\d\s+/, '')) };
+    return { pos, senses: [rest] };
+  }
+  const sentence = s => s ? cap(s.trim()) : s;
+
+  function glanceLines(e) {
+    const out = [];
+    if (e.t) {
+      const seen = new Set();
+      e.t.forEach(s => { if (!seen.has(s[0]) && s[2][0] && out.length < 4) { seen.add(s[0]); out.push([POS[s[0]], s[2][0]]); } });
+    }
+    if (!out.length && e.o && e.o[0]) { const o = splitOx(e.o[0][0]); out.push([o.pos, o.senses[0]]); }
+    if (!out.length && e.w && e.w[0]) out.push([WTYPE[e.w[0][0]] || e.w[0][0], splitSenses(e.w[0][1])[0].slice(0, 240)]);
+    if (!out.length && e.g && e.g[0]) out.push(['', e.g[0]]);
+    return out;
+  }
+
+  function section(key, count, body) {
+    const sec = h('section', { class: 'src' + (S.closed[key] ? ' closed' : ''), 'data-k': key });
+    const head = h('header', { role: 'button', tabindex: '0', 'aria-expanded': String(!S.closed[key]) },
+      h('i', { class: 'dot d-' + key }), h('h2', { text: SRC[key].name }), h('small', { text: count + (count === 1 ? ' entry' : ' entries') + ' · ' + SRC[key].blurb }), h('span', { class: 'chev', text: '▾' }));
+    const toggle = () => { S.closed[key] = !S.closed[key]; sec.classList.toggle('closed', S.closed[key]); head.setAttribute('aria-expanded', String(!S.closed[key])); };
+    head.addEventListener('click', toggle);
+    head.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(); } });
+    sec.append(head, h('div', { class: 'body' }, body));
+    return sec;
+  }
+  function defBlock(pos, num, text, extra) {
+    return h('p', { class: 'def' }, num ? h('span', { class: 'n', text: num + '.' }) : null, pos ? h('span', { class: 'pos', text: pos + ' ' }) : null, linkify(text), extra);
+  }
+
+  function renderEntry(e, note) {
+    const word = e.word, S_ = S.set.src;
+    const page = h('article', { class: 'page paper' + (S.set.ety ? '' : ' hide-ety') + (S.set.ex ? '' : ' hide-ex') + (S.set.gl ? '' : ' hide-gl') });
+    page.style.fontFamily = S.set.font === 'sans' ? '"Segoe UI",system-ui,sans-serif' : 'Georgia,"Times New Roman",serif';
+    page.append(h('h1', { text: e.h || word }));
+    const sub = h('div', { class: 'sub' });
+    const l = e.l || {};
+    Object.keys(LIST_LABEL).forEach(k => { if (l[k] != null) sub.append(h('span', { class: 'badge' + (k === 'ox3' || k === 'ox5' ? ' lv' : ''), title: LIST_TIP[k], text: LIST_LABEL[k](l[k]) })); });
+    const nsrc = SRC_ORDER.filter(k => e[k] && e[k].length).length;
+    sub.append(h('span', { class: 'badge', text: nsrc + (nsrc === 1 ? ' source' : ' sources') }));
+    page.append(sub);
+    if (note && note.kind === 'stem') page.append(h('p', { class: 'note' }, 'Showing ', h('b', { text: note.to }), ' because ', h('b', { text: note.from }), ' is a form of it.'));
+    const gl = glanceLines(e);
+    if (gl.length) {
+      const box = h('div', { class: 'glance' }, h('h3', { text: 'At a glance' }));
+      gl.forEach(([pos, t]) => box.append(h('p', null, pos ? h('span', { class: 'pos', text: pos + ' ' }) : null, linkify(sentence(t)))));
+      page.append(box);
+    }
+    let shown = 0;
+    SRC_ORDER.forEach(k => {
+      if (!S_[k] || !e[k] || !e[k].length) return;
+      shown++;
+      let body;
+      if (k === 'o') {
+        body = e.o.map(([text, etym]) => {
+          const o = splitOx(text);
+          const wrap = h('div', null);
+          o.senses.forEach((s, i) => wrap.append(defBlock(i === 0 ? o.pos : '', o.senses.length > 1 ? i + 1 : '', sentence(s))));
+          if (etym) wrap.append(h('div', { class: 'etym', text: 'Origin: ' + etym }));
+          return wrap;
+        });
+      } else if (k === 't') {
+        const groups = {};
+        e.t.forEach(s => { (groups[s[0]] = groups[s[0]] || []).push(s); });
+        body = Object.keys(groups).map(p => {
+          const wrap = h('div', null, h('p', { class: 'pos', text: POS[p] }));
+          groups[p].forEach((s, i) => {
+            const d = s[2], ex = d.filter(x => /^["\u201c]/.test(x)), g = d.filter(x => !/^["\u201c]/.test(x));
+            wrap.append(h('p', { class: 'def' }, h('span', { class: 'n', text: (i + 1) + '.' }), linkify(sentence(g.join('; '))), ex.map(x => h('span', { class: 'ex' }, linkify(x)))));
+          });
+          return wrap;
+        });
+      } else if (k === 'w') {
+        body = e.w.map(([type, text]) => {
+          const senses = splitSenses(text);
+          const wrap = h('div', null);
+          senses.forEach((s, i) => wrap.append(defBlock(i === 0 ? (WTYPE[type] || type) : '', senses.length > 1 ? i + 1 : '', s)));
+          return wrap;
+        });
+      } else {
+        body = e.g.map((t, i) => defBlock('', e.g.length > 1 ? i + 1 : '', t));
+      }
+      page.append(section(k, e[k].length, body));
+    });
+    if (!shown) page.append(h('p', { class: 'note', text: 'All sources are switched off for this word. Turn some back on from the Sources group on the Home tab.' }));
+    setView(page);
+    S.view = 'entry';
+  }
+
+  // ---------------------------------------------------------------- thesaurus pane
+  // Related words from the Moby thesaurus: common words first, then the rest alphabetically.
+  function mobyTerms(e) {
+    const l = e.m || [];
+    const rank = w => (LC.flagsOf(w) & (LC.F.O | LC.F.T | LC.F.L)) ? 0 : (LC.has(w) ? 1 : 2);
+    return l.map((w, i) => [rank(w), i, w]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+  }
+  function synonymsOf(e) {
+    const out = [];
+    const add = x => { if (x && x !== e.word && !out.includes(x)) out.push(x); };
+    if (S.set.tsrc.t) (e.t || []).forEach(s => s[1].forEach(add));
+    if (S.set.tsrc.m) mobyTerms(e).forEach(add);
+    return out;
+  }
+  function renderThesaurus(e) {
+    const box = $('#rightBody'), ts = S.set.tsrc;
+    $('#rightTitle').textContent = 'Thesaurus: ' + (e.h || e.word);
+    const body = h('div', { class: S.set.gl ? '' : 'hide-gl' });
+    let senses = (e.t || []).map(s => ({ pos: s[0], syn: s[1].filter(x => x !== e.word && LC.norm(x) !== e.word), gloss: s[2].filter(x => !/^["\u201c]/.test(x)).join('; ') }));
+    senses = senses.filter(s => s.syn.length && (S.set.posf === 'all' || s.pos === S.set.posf));
+    const moby = ts.m ? mobyTerms(e) : [];
+    const rev = ts.m && e.mr ? e.mr : [];
+    if (S.set.flat) {
+      const all = synonymsOf(e);
+      if (all.length) body.append(h('div', { class: 'lh' }, h('span', { text: all.length + ' related words' }), h('span', { class: 'grow' }), h('button', { type: 'button', text: 'Copy all', onclick: () => copyText(all.join(', '), 'Words copied') })), chips(all));
+    } else {
+      if (ts.t && senses.length) {
+        body.append(h('div', { class: 'lh' }, h('i', { class: 'dots' }, h('i', { class: 'd-t' })), 'By meaning (WordNet)'));
+        senses.forEach((s, i) => body.append(h('div', { class: 'sense' },
+          h('header', null, h('span', { class: 'pos', text: POS[s.pos] }), h('span', { class: 'n', text: 'meaning ' + (i + 1) }),
+            h('button', { class: 'cp', type: 'button', text: 'Copy', onclick: () => copyText(s.syn.join(', '), 'Synonyms copied') })),
+          h('div', { class: 'gl', text: sentence(s.gloss) }), chips(s.syn))));
+      }
+      if (moby.length) {
+        const LIM = 60, wrap = h('div', null), first = chips(moby.slice(0, LIM));
+        wrap.append(first);
+        if (moby.length > LIM) {
+          const more = h('div', { class: 'more' }, h('button', { type: 'button', text: 'Show all ' + moby.length + ' related words', onclick: () => { first.replaceWith(chips(moby)); more.remove(); } }));
+          wrap.append(more);
+        }
+        body.append(h('div', { class: 'lh' }, h('i', { class: 'dots' }, h('i', { class: 'd-m' })), h('span', { text: 'More related words (Moby)' }), h('span', { class: 'grow' }),
+          h('button', { type: 'button', text: 'Copy', onclick: () => copyText(moby.join(', '), moby.length + ' words copied') })), wrap);
+      }
+      if (rev.length) body.append(h('div', { class: 'lh' }, h('i', { class: 'dots' }, h('i', { class: 'd-m' })), 'Listed under'), chips(rev));
+    }
+    if (!body.children.length) body.append(h('p', { class: 'empty', text: (e.t && S.set.posf !== 'all') ? 'No synonyms for this part of speech.' : 'No synonyms found for this word. Try a related form of it.' }));
+    body.append(h('p', { class: 'empty', text: 'Click a word to look it up. Dashed words have no dictionary entry. Antonyms are not in the data yet.' }));
+    box.replaceChildren(body);
+  }
+  // ---------------------------------------------------------------- left pane
+  function dots(f) {
+    const d = h('span', { class: 'dots' });
+    [['w', 1], ['o', 2], ['t', 4], ['g', 8], ['l', 16], ['m', 32]].forEach(([k, b]) => { if (f & b) d.append(h('i', { class: 'd-' + k })); });
+    return d;
+  }
+  function wordList(words, cur) {
+    return h('ul', { class: 'wl' }, words.map(w => h('li', { class: w === cur ? 'cur' : '', 'data-w': w, tabindex: '0', role: 'link' }, h('span', { text: w }), dots(LC.flagsOf(w)))));
+  }
+  function renderLeft() {
+    const body = $('#leftBody'), seg = S.set.seg;
+    $$('#leftSeg button').forEach(b => { b.classList.toggle('on', b.dataset.l === seg); b.setAttribute('aria-selected', b.dataset.l === seg); });
+    if (seg === 'near') {
+      const n = LC.nearby(S.word || 'a', 12, 14);
+      body.replaceChildren(h('div', { class: 'lh' }, 'Alphabetical neighbours'), wordList(n.words, S.word));
+      const cur = $('li.cur', body); if (cur) cur.scrollIntoView({ block: 'center' });
+    } else if (seg === 'recent') {
+      body.replaceChildren(h('div', { class: 'lh' }, h('span', { text: 'Recent' }), h('span', { class: 'grow' }), S.recent.length ? h('button', { type: 'button', text: 'Clear', onclick: () => { S.recent = []; store.set('recent', []); renderLeft(); } }) : null),
+        S.recent.length ? wordList(S.recent, S.word) : h('p', { class: 'empty', text: 'Words you look up appear here.' }));
+    } else {
+      const kids = [h('div', { class: 'lh' }, h('span', { text: 'My lists' }), h('span', { class: 'grow' }), h('button', { type: 'button', text: '+ New', onclick: () => ACT.newList() }))];
+      Object.keys(S.lists).forEach(name => {
+        const ws = S.lists[name];
+        kids.push(h('div', { class: 'lh' }, h('span', { text: name + ' (' + ws.length + ')' }), h('span', { class: 'grow' }),
+          h('button', { type: 'button', 'data-menu': '1', text: '⋯', title: 'List options', onclick: ev => listMenu(ev.currentTarget, name) })));
+        kids.push(ws.length ? wordList(ws.slice(0, 300), S.word) : h('p', { class: 'empty', text: name === 'Saved' ? 'Press ☆ Save to keep words here.' : 'Empty list.' }));
+      });
+      body.replaceChildren(...kids);
+    }
+  }
+  function listMenu(anchor, name) {
+    const items = [
+      { label: 'Open as page', run: () => showMyList(name) },
+      { label: 'Export as text', run: () => download(name + '.txt', S.lists[name].join('\n') + '\n') },
+      { label: 'Export as JSON', run: () => download(name + '.json', JSON.stringify({ name, words: S.lists[name] }, null, 1), 'application/json') }
+    ];
+    if (name !== 'Saved') items.push('-', { label: 'Rename…', run: () => { const n = (prompt('Rename list', name) || '').trim(); if (n && !S.lists[n]) { S.lists[n] = S.lists[name]; delete S.lists[name]; saveLists(); renderLeft(); } } },
+      { label: 'Delete list', run: () => { if (confirm('Delete the list "' + name + '"?')) { delete S.lists[name]; saveLists(); renderLeft(); syncRibbon(); } } });
+    else items.push('-', { label: 'Clear saved words', run: () => { if (confirm('Remove all saved words?')) { S.lists.Saved = []; saveLists(); renderLeft(); syncRibbon(); } } });
+    openMenu(anchor, items);
+  }
+
+  // ---------------------------------------------------------------- other pages
+  function setTab(t) { S.set.tab = t; saveSet(); buildRibbon(); }
+  function showStart(push) {
+    S.view = 'start'; S.word = null; S.entry = null;
+    const wot = wordOfDay();
+    const rnd = []; for (let i = 0; i < 8; i++) { const w = randomWord(); if (w && !rnd.includes(w)) rnd.push(w); }
+    const st = LC.stats || {};
+    setView(h('article', { class: 'page paper start' },
+      h('h1', { text: 'Dictionary & Thesaurus' }),
+      h('p', { text: 'Look words up in four sources at once, explore synonyms, and find words by pattern, letters or level. Everything runs offline.' }),
+      h('div', { class: 'cards' },
+        h('div', { class: 'card wotd' }, h('h3', { text: 'Word of the day' }), wot ? h('p', { class: 'big' }, h('a', { class: 'w', 'data-w': wot, tabindex: '0', text: wot })) : h('p', { text: '…' }), h('p', { class: 'empty', text: 'From the Oxford 5000 word list.' })),
+        h('div', { class: 'card' }, h('h3', { text: 'Try these' }), chips(rnd)),
+        h('div', { class: 'card' }, h('h3', { text: 'In the library' }),
+          h('p', { text: fmtN(LC.count()) + ' headwords' }),
+          h('p', { text: fmtN(st.webster || 0) + " Webster's 1913 definitions" }),
+          h('p', { text: fmtN(st.oxford || 0) + ' Concise Oxford entries' }),
+          h('p', { text: fmtN(st.wordnet || 0) + ' WordNet meanings' }),
+          h('p', { text: fmtN(st.moby || 0) + ' Moby thesaurus roots (2.5M related words)' }),
+          h('p', { text: fmtN(st.modern || 0) + ' modern & specialist terms' }))),
+      h('h2', { text: 'Shortcuts' }),
+      h('table', { class: 't' }, h('tbody', null,
+        [['/ or Ctrl+K', 'Focus the search box'], ['Alt+← / Alt+→', 'Back / forward'], ['Ctrl+D', 'Save the word'], ['c?t*', 'Pattern: ? is one letter, * is any letters'], ['Click any underlined word', 'Look it up']].map(r => h('tr', null, h('th', { text: r[0] }), h('td', { text: r[1] })))))));
+    document.title = 'LibraryCraft: Dictionary & Thesaurus';
+    $('#rightTitle').textContent = 'Thesaurus';
+    $('#rightBody').replaceChildren(h('p', { class: 'empty', text: 'Look up a word to see its synonyms here.' }));
+    renderLeft(); syncRibbon(); updateStatus();
+    if (push) navTo({}, false);
+  }
+  function showFind(run) {
+    S.view = 'find';
+    const f = S.find;
+    const modes = [['pattern', 'Pattern'], ['starts', 'Starts with'], ['ends', 'Ends with'], ['contains', 'Contains'], ['anagram', 'Anagram'], ['letters', 'Words from letters']];
+    const hints = { pattern: 'c?t*  (? = one letter, * = any letters)', starts: 'e.g. sere', ends: 'e.g. ology', contains: 'e.g. ough', anagram: 'e.g. listen', letters: 'letters you have, e.g. retsina' };
+    const input = h('input', { id: 'fq', type: 'text', value: f.q, placeholder: hints[f.mode], autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Search text' });
+    const minI = h('input', { type: 'number', min: '1', max: '40', value: f.min, id: 'fmin' }), maxI = h('input', { type: 'number', min: '1', max: '40', value: f.max, id: 'fmax' });
+    const common = h('input', { type: 'checkbox', id: 'fcommon' }); common.checked = f.common;
+    const list = h('select', { id: 'flist' }, h('option', { value: '', text: 'Any word' }),
+      ['ox3', 'ox5', 'lm', 'opw', 'ops'].map(k => h('option', { value: k, text: LC.listNames[k] })));
+    list.value = f.list;
+    const out = h('div', { id: 'fout' });
+    const go = () => {
+      f.q = input.value.trim(); f.min = minI.value; f.max = maxI.value; f.common = common.checked; f.list = list.value;
+      runFind(out);
+    };
+    const form = h('form', { class: 'form', onsubmit: ev => { ev.preventDefault(); go(); } },
+      h('div', { class: 'modes', role: 'group', 'aria-label': 'Search type' }, modes.map(([k, label]) => h('button', { type: 'button', 'aria-pressed': String(f.mode === k), text: label, onclick: () => { f.q = input.value; f.mode = k; showFind(false); input.focus(); } }))),
+      h('div', { class: 'row' }, h('label', null, 'Letters / pattern', input), h('label', null, 'Min length', minI), h('label', null, 'Max length', maxI), h('label', null, 'In list', list),
+        h('label', { class: 'check' }, common, 'Everyday words (hide archaic rarities)'), h('button', { class: 'btn', type: 'submit', text: 'Find' })));
+    setView(h('article', { class: 'page paper' }, h('h1', { text: 'Find words' }), h('p', { class: 'note', text: 'Crossword and word-game helper: search the whole library by pattern, letters or word list.' }), form, out));
+    $('#rightTitle').textContent = 'Thesaurus';
+    syncRibbon(); updateStatus();
+    if (run && f.q) { input.value = f.q; go(); }
+  }
+  function runFind(out) {
+    const f = S.find;
+    const o = { min: +f.min || 0, max: +f.max || 0, list: f.list, sources: f.common ? (LC.F.O | LC.F.T | LC.F.L) : 0 };
+    if (f.mode === 'pattern') o.pattern = f.q;
+    else if (f.mode === 'starts') o.starts = f.q;
+    else if (f.mode === 'ends') o.ends = f.q;
+    else if (f.mode === 'contains') o.contains = f.q;
+    else { o.anagram = f.q; o.subanagram = f.mode === 'letters'; }
+    if (!f.q && !o.list && !o.min && !o.max) { out.replaceChildren(h('p', { class: 'empty', text: 'Type something to search for.' })); return; }
+    const t0 = performance.now();
+    const r = LC.find(o, 1500);
+    const ms = Math.round(performance.now() - t0);
+    out.replaceChildren(
+      h('div', { class: 'count' }, r.total + (r.total === 1 ? ' word' : ' words') + (r.total > r.words.length ? ' (showing the first ' + r.words.length + ')' : '') + ' · ' + ms + ' ms',
+        r.words.length ? [' · ', h('button', { class: 'chip', type: 'button', text: 'Copy', onclick: () => copyText(r.words.join('\n'), 'Results copied') }),
+          ' ', h('button', { class: 'chip', type: 'button', 'data-menu': '1', text: 'Add all to list ▾', onclick: ev => addManyMenu(ev.currentTarget, r.words) })] : null),
+      r.words.length ? h('div', { class: 'results' }, r.words.map(w => h('button', { class: 'chip', type: 'button', 'data-w': w }, w, dots(LC.flagsOf(w))))) : h('p', { class: 'empty', text: 'Nothing matches. Try fewer letters, or switch off "Everyday words".' }));
+  }
+  function addManyMenu(anchor, words) {
+    const items = Object.keys(S.lists).map(n => ({ label: n, run: () => { const set = new Set(S.lists[n]); words.forEach(w => set.add(w)); S.lists[n] = Array.from(set); saveLists(); renderLeft(); toast(words.length + ' words added to ' + n); } }));
+    items.push('-', { label: 'New list…', run: () => { const n = (prompt('Name for the new list') || '').trim(); if (n) { S.lists[n] = S.lists[n] || []; saveLists(); addManyMenu(anchor, words); } } });
+    openMenu(anchor, items);
+  }
+  let builtKey = 'ox3';
+  function showBuiltIn(key, band) {
+    S.view = 'lists'; builtKey = key;
+    const data = (LC.listData || {})[key] || {};
+    const bands = Object.keys(data);
+    band = band && data[band] ? band : '';
+    const words = band ? data[band] : bands.reduce((a, b) => a.concat(data[b]), []).sort();
+    const title = LC.listNames[key];
+    const bandBtns = h('div', { class: 'modes' }, h('button', { type: 'button', 'aria-pressed': String(!band), text: 'All (' + bands.reduce((a, b) => a + data[b].length, 0) + ')', onclick: () => showBuiltIn(key, '') }),
+      bands.map(b => h('button', { type: 'button', 'aria-pressed': String(band === b), text: b + ' (' + data[b].length + ')', onclick: () => showBuiltIn(key, b) })));
+    setView(h('article', { class: 'page paper' }, h('h1', { text: title }), h('p', { class: 'note', text: LIST_TIP[key] }), bandBtns,
+      h('div', { class: 'count' }, words.length + ' words · ', h('button', { class: 'chip', type: 'button', 'data-menu': '1', text: 'Add all to list ▾', onclick: ev => addManyMenu(ev.currentTarget, words) })),
+      h('div', { class: 'results' }, words.map(w => h('button', { class: 'chip', type: 'button', 'data-w': w, text: w })))));
+    syncRibbon(); updateStatus();
+  }
+  function showMyList(name) {
+    S.view = 'mylist';
+    const ws = S.lists[name] || [];
+    setView(h('article', { class: 'page paper' }, h('h1', { text: name }), h('div', { class: 'count' }, ws.length + ' words'),
+      h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', text: 'Export text', onclick: () => download(name + '.txt', ws.join('\n') + '\n') }),
+        h('button', { class: 'btn', type: 'button', text: 'Export JSON', onclick: () => download(name + '.json', JSON.stringify({ name, words: ws }, null, 1), 'application/json') })),
+      ws.length ? h('div', { class: 'results' }, ws.map(w => h('button', { class: 'chip', type: 'button', 'data-w': w, text: w }))) : h('p', { class: 'empty', text: 'This list is empty. Use ☆ Save or "Add to list" on any word.' })));
+    syncRibbon(); updateStatus();
+  }
+  function showData() {
+    S.view = 'data';
+    const cfg = store.get('backend', { kind: 'static', url: '' });
+    const url = h('input', { type: 'text', value: cfg.url || '', placeholder: 'api/api.php (relative) or https://server/librarycraft/api.php', id: 'apiUrl', 'aria-label': 'API address' });
+    const status = h('p', { class: 'empty', id: 'apiStatus' });
+    const kind = h('select', { id: 'bkind' }, h('option', { value: 'static', text: 'Built-in files (offline, no setup)' }), h('option', { value: 'api', text: 'Server database (MariaDB / MySQL / SQLite through api.php)' }));
+    kind.value = cfg.kind;
+    const apply = h('button', { class: 'btn', type: 'button', text: 'Test and use', onclick: async () => {
+      status.textContent = 'Testing…';
+      const c = { kind: kind.value, url: url.value.trim() };
+      try {
+        if (c.kind === 'api') { const r = await LC.useApi(c.url); status.textContent = 'Connected: ' + r.db + ', ' + fmtN(r.words) + ' words.'; }
+        else { await LC.useStatic(); status.textContent = 'Using the built-in files.'; }
+        store.set('backend', c); linkCache.clear(); updateStatus(); toast('Data source changed');
+      } catch (e) { status.textContent = 'Could not connect: ' + (e.message || e); }
+    } });
+    const st = LC.stats || {};
+    setView(h('article', { class: 'page paper' }, h('h1', { text: 'Data source' }),
+      h('p', { class: 'note', text: 'The word index always lives in the browser, so searching stays instant. The data source decides where the full entries come from.' }),
+      h('div', { class: 'form' }, h('div', { class: 'row' }, h('label', null, 'Source', kind), h('label', null, 'API address (server only)', url), apply), status),
+      h('h2', { text: 'Using a database' }),
+      h('p', null, 'Import data/librarycraft.db (SQLite) or the files in data/sql (MariaDB / MySQL), then point api/config.php at it. See docs/DATABASES.md. A container works too: docker compose in the docs folder starts MariaDB and loads the data.'),
+      h('h2', { text: 'This build' }),
+      h('table', { class: 't' }, h('tbody', null, [['Headwords', fmtN(LC.count())], ['Built', st.built || ''], ['Index loaded in', (LC.loadMs || 0) + ' ms'], ['Shards', st.shards || '']].map(r => h('tr', null, h('th', { text: r[0] }), h('td', { text: String(r[1]) })))))));
+    syncRibbon(); updateStatus();
+  }
+  function showAbout() {
+    S.view = 'about';
+    const row = (n, d, l) => h('tr', null, h('td', null, h('i', { class: 'dots' }, ''), n), h('td', { text: d }), h('td', { text: l }));
+    setView(h('article', { class: 'page paper' }, h('h1', { text: 'Sources and licences' }),
+      h('table', { class: 't' }, h('thead', null, h('tr', null, h('th', { text: 'Source' }), h('th', { text: 'What it is' }), h('th', { text: 'Licence' }))),
+        h('tbody', null,
+          row("Webster's 1913", 'Unabridged dictionary, about 112,000 words, via English-Dictionary-SQLite', 'Public domain'),
+          row('WordNet 3.0', 'Meanings and synonym sets (Princeton University), via the thesaurus extract', 'WordNet licence (free, keep the notice)'),
+          row('Moby Thesaurus II', '30,000 root words with 2.5 million related words (Grady Ward)', 'Public domain'),
+          row('Concise Oxford', 'Compact dictionary text you supplied', 'Copyright Oxford University Press: private use, not redistributed'),
+          row('Modern & specialist terms', 'About 50,000 newer and technical terms from the Dictionary project', 'See that project'),
+          row('Word lists', 'Oxford 3000 / 5000 (CEFR), Longman Communication 3000, OPAL academic lists', 'Copyright of their publishers: private use'))),
+      h('p', { class: 'note', text: 'WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved. WordNet is provided "as is" without warranty; see the WordNet licence for the full terms.' })));
+    syncRibbon();
+  }
+
+  // ---------------------------------------------------------------- word of the day / random
+  function pool() {
+    const d = LC.listData || {};
+    const out = [];
+    ['B1', 'B2', 'C1'].forEach(l => { (d.ox5 && d.ox5[l] || []).forEach(w => out.push(w)); (d.ox3 && d.ox3[l] || []).forEach(w => out.push(w)); });
+    return out.filter(w => LC.flagsOf(w) & (LC.F.O | LC.F.T));
+  }
+  function wordOfDay() {
+    const p = pool(); if (!p.length) return null;
+    const day = Math.floor(Date.now() / 86400000);
+    return p[(day * 2654435761 >>> 0) % p.length];
+  }
+  function randomWord() {
+    for (let i = 0; i < 40; i++) {
+      const w = LC.wordAt(Math.floor(Math.random() * LC.count()));
+      if ((LC.flagsOf(w) & (LC.F.O | LC.F.T)) && /^[a-z]{4,12}$/.test(w)) return w;
+    }
+    return 'serendipity';
+  }
+
+  // ---------------------------------------------------------------- export / copy
+  function entryText(e, fmt) {
+    const name = e.h || e.word, S_ = S.set.src, L = [];
+    const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    const hd = (t, lvl) => fmt === 'md' ? '#'.repeat(lvl) + ' ' + t : fmt === 'html' ? '<h' + lvl + '>' + esc(t) + '</h' + lvl + '>' : t.toUpperCase();
+    const p = t => fmt === 'html' ? '<p>' + esc(t) + '</p>' : t;
+    L.push(hd(name, 1));
+    SRC_ORDER.forEach(k => {
+      if (!S_[k] || !e[k] || !e[k].length) return;
+      L.push('', hd(SRC[k].name, 2));
+      if (k === 'o') e.o.forEach(([t, et]) => { L.push(p(t + (et ? ' [' + et + ']' : ''))); });
+      else if (k === 't') {
+        e.t.forEach(s => L.push(p(POS[s[0]] + ': ' + s[2].join('; ') + (s[1].length ? ' (synonyms: ' + s[1].join(', ') + ')' : ''))));
+      } else if (k === 'w') e.w.forEach(([ty, t]) => L.push(p((WTYPE[ty] || ty) + (ty ? ': ' : '') + t)));
+      else e.g.forEach(t => L.push(p(t)));
+    });
+    const body = L.join(fmt === 'html' ? '\n' : '\n');
+    return fmt === 'html' ? '<!doctype html><meta charset="utf-8"><title>' + esc(name) + '</title><body style="font:16px Georgia,serif;max-width:46em;margin:2em auto">\n' + body + '\n</body>' : body + '\n';
+  }
+  function firstDef(e) {
+    if (e.t && e.t[0] && e.t[0][2][0]) return (e.h || e.word) + ' (' + POS[e.t[0][0]] + '): ' + e.t[0][2].filter(x => !/^["\u201c]/.test(x)).join('; ');
+    if (e.o && e.o[0]) return (e.h || e.word) + ' ' + e.o[0][0];
+    if (e.w && e.w[0]) return (e.h || e.word) + ' (' + (WTYPE[e.w[0][0]] || e.w[0][0]) + '): ' + splitSenses(e.w[0][1])[0];
+    return e.g && e.g[0] ? (e.h || e.word) + ': ' + e.g[0] : '';
+  }
+
+  // ---------------------------------------------------------------- ribbon
+  const srcItem = k => ({ act: 'src', arg: k, label: SRC[k].name.replace('Modern & specialist terms', 'Modern terms').replace("Webster's 1913", 'Webster 1913'), dot: k, tip: 'Show or hide ' + SRC[k].name, on: () => !!S.set.src[k] });
+  const RIBBON = {
+    home: [
+      ['Look up', [{ act: 'back', icon: '◀', label: 'Back', tip: 'Back (Alt+Left)', dis: () => S.depth <= 0 }, { act: 'fwd', icon: '▶', label: 'Forward', tip: 'Forward (Alt+Right)', dis: () => S.depth >= S.maxDepth },
+        { act: 'random', icon: '🎲', label: 'Random', tip: 'A random word' }, { act: 'wotd', icon: '📅', label: 'Word of the day' }]],
+      ['Word', [{ act: 'save', icon: '☆', label: 'Save', tip: 'Save to your Saved list (Ctrl+D)', dis: noWord, iconFn: () => S.word && S.lists.Saved.includes(S.word) ? '★' : '☆', on: () => !!(S.word && S.lists.Saved.includes(S.word)) },
+        { act: 'addList', icon: '➕', label: 'Add to list ▾', dis: noWord, menu: true }, { act: 'speak', icon: '🔊', label: 'Pronounce', tip: 'Say it aloud (your device voice)', dis: noWord }]],
+      ['Share', [{ act: 'copyEntry', icon: '📋', label: 'Copy entry', dis: noWord }, { act: 'copyDef', icon: '💬', label: 'Copy meaning', dis: noWord }, { act: 'print', icon: '🖨', label: 'Print', dis: noWord }, { act: 'export', icon: '⬇', label: 'Export ▾', dis: noWord, menu: true }]],
+      ['Sources', SRC_ORDER.map(srcItem)]
+    ],
+    dictionary: [
+      ['Show', [{ act: 'ety', icon: '🌱', label: 'Origins', tip: 'Word origins (etymology)', on: () => S.set.ety }, { act: 'ex', icon: '❝', label: 'Examples', on: () => S.set.ex }]],
+      ['Sections', [{ act: 'expandAll', icon: '⊞', label: 'Expand all' }, { act: 'collapseAll', icon: '⊟', label: 'Collapse all' }]],
+      ['Text', [{ act: 'fontDown', icon: 'A−', label: 'Smaller' }, { act: 'fontUp', icon: 'A+', label: 'Larger' }, { act: 'fontFace', icon: 'Aa', label: 'Serif / Sans', on: () => S.set.font === 'sans' }]],
+      ['Sources', SRC_ORDER.map(srcItem)]
+    ],
+    thesaurus: [
+      ['Part of speech', [['all', 'All', '∗'], ['n', 'Nouns', 'N'], ['v', 'Verbs', 'V'], ['a', 'Adjectives', 'Adj'], ['r', 'Adverbs', 'Adv']].map(([k, l, i]) => ({ act: 'posf', arg: k, icon: i, label: l, on: () => S.set.posf === k }))],
+      ['Layout', [{ act: 'layout', arg: 'meaning', icon: '☰', label: 'By meaning', on: () => !S.set.flat }, { act: 'layout', arg: 'flat', icon: '⋯', label: 'One list', on: () => S.set.flat }]],
+      ['Details', [{ act: 'gl', icon: '💡', label: 'Meanings', on: () => S.set.gl }, { act: 'copySyn', icon: '📋', label: 'Copy synonyms', dis: noWord }, { act: 'rightPane', icon: '▤', label: 'Pane', on: () => S.set.right }]],
+      ['Sources', [{ act: 'tsrc', arg: 't', dot: 't', label: 'WordNet', tip: 'Synonym sets with meanings', on: () => !!S.set.tsrc.t }, { act: 'tsrc', arg: 'm', dot: 'm', label: 'Moby', tip: 'Moby Thesaurus: about 2.5 million related words', on: () => !!S.set.tsrc.m }]]
+    ],
+    find: [
+      ['Search type', [['pattern', 'Pattern', 'c?t'], ['starts', 'Starts with', 'ab…'], ['ends', 'Ends with', '…ing'], ['contains', 'Contains', '…x…'], ['anagram', 'Anagram', '⇄'], ['letters', 'From letters', '🔤']].map(([k, l, i]) => ({ act: 'findMode', arg: k, icon: i, label: l, on: () => S.view === 'find' && S.find.mode === k }))]
+    ],
+    lists: [
+      ['Built-in lists', ['ox3', 'ox5', 'lm', 'opw', 'ops'].map(k => ({ act: 'built', arg: k, icon: { ox3: '3K', ox5: '5K', lm: 'LM', opw: 'W', ops: 'S' }[k], label: LC.listNames[k].replace(' (extra words)', ''), on: () => S.view === 'lists' && builtKey === k }))],
+      ['My lists', [{ act: 'newList', icon: '➕', label: 'New list' }, { act: 'importList', icon: '⬆', label: 'Import' }, { act: 'exportLists', icon: '⬇', label: 'Export all' }]]
+    ],
+    view: [
+      ['Theme', [['auto', 'Auto', '◐'], ['light', 'Light', '☀'], ['dark', 'Dark', '☾']].map(([k, l, i]) => ({ act: 'theme', arg: k, icon: i, label: l, on: () => S.set.theme === k }))],
+      ['Panes', [{ act: 'leftPane', icon: '☰', label: 'Navigation', on: () => S.set.left }, { act: 'rightPane', icon: '▤', label: 'Thesaurus', on: () => S.set.right }, { act: 'reading', icon: '📖', label: 'Reading' }]],
+      ['Page width', [['narrow', 'Narrow', '▯'], ['normal', 'Normal', '▭'], ['wide', 'Wide', '▬']].map(([k, l, i]) => ({ act: 'width', arg: k, icon: i, label: l, on: () => S.set.width === k }))]
+    ],
+    data: [
+      ['Data', [{ act: 'dataView', icon: '🗄', label: 'Data source', tip: 'Built-in files or a server database' }, { act: 'about', icon: 'ℹ', label: 'Sources & licences' }]]
+    ]
+  };
+  const TABS = [['home', 'Home'], ['dictionary', 'Dictionary'], ['thesaurus', 'Thesaurus'], ['find', 'Find words'], ['lists', 'Word lists'], ['view', 'View'], ['data', 'Data']];
+  function noWord() { return !S.word; }
+
+  function buildRibbon() {
+    const tabs = $('#tabs'); tabs.replaceChildren();
+    TABS.forEach(([k, label]) => tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(S.set.tab === k), text: label, onclick: () => { setTab(k); if (k === 'find' && S.view !== 'find') showFind(false); if (k === 'lists' && S.view !== 'lists') showBuiltIn(builtKey); } })));
+    const rp = h('div', { class: 'rp', role: 'tabpanel' });
+    (RIBBON[S.set.tab] || []).forEach(([name, items]) => {
+      const body = h('div', { class: 'grp-body' });
+      items.forEach(it => {
+        const b = h('button', { class: 'rb', type: 'button', 'data-act': it.act, 'data-arg': it.arg, title: it.tip || it.label, 'data-menu': it.menu ? '1' : false, onclick: ev => ACT[it.act](ev.currentTarget, it.arg) });
+        b.append(it.dot ? h('i', null, h('span', { class: 'dot d-' + it.dot })) : h('i', { text: it.icon }), h('span', { text: it.label }));
+        b._it = it;
+        body.append(b);
+      });
+      rp.append(h('div', { class: 'grp' }, body, h('div', { class: 'grp-name', text: name })));
+    });
+    $('#ribbon').replaceChildren(rp);
+    syncRibbon();
+  }
+  function syncRibbon() {
+    $$('#ribbon .rb').forEach(b => {
+      const it = b._it; if (!it) return;
+      if (it.on) b.setAttribute('aria-pressed', String(!!it.on())); else b.removeAttribute('aria-pressed');
+      b.disabled = !!(it.dis && it.dis());
+      if (it.iconFn) b.firstChild.textContent = it.iconFn();
+    });
+  }
+
+  // ---------------------------------------------------------------- actions
+  const ACT = {
+    back() { if (S.depth > 0) history.back(); },
+    fwd() { history.forward(); },
+    random() { lookup(randomWord()); },
+    wotd() { const w = wordOfDay(); if (w) lookup(w); },
+    save() {
+      if (!S.word) return;
+      const l = S.lists.Saved, i = l.indexOf(S.word);
+      if (i < 0) { l.unshift(S.word); toast('Saved ' + S.word); } else { l.splice(i, 1); toast('Removed ' + S.word); }
+      saveLists(); renderLeft(); syncRibbon();
+    },
+    addList(btn) {
+      if (!S.word) return;
+      const items = Object.keys(S.lists).map(n => ({ label: (S.lists[n].includes(S.word) ? '✓ ' : '   ') + n, run: () => { const l = S.lists[n], i = l.indexOf(S.word); if (i < 0) l.unshift(S.word); else l.splice(i, 1); saveLists(); renderLeft(); syncRibbon(); toast((i < 0 ? 'Added to ' : 'Removed from ') + n); } }));
+      items.push('-', { label: 'New list…', run: () => ACT.newList(true) });
+      openMenu(btn, items);
+    },
+    newList(addCurrent) {
+      const n = (prompt('Name for the new list') || '').trim();
+      if (!n) return;
+      if (!S.lists[n]) S.lists[n] = [];
+      if (addCurrent === true && S.word) S.lists[n].unshift(S.word);
+      saveLists(); S.set.seg = 'saved'; saveSet(); renderLeft(); syncRibbon();
+    },
+    importList() { $('#fileIn').click(); },
+    exportLists() { download('librarycraft-lists.json', JSON.stringify(S.lists, null, 1), 'application/json'); },
+    speak() {
+      if (!S.word || !window.speechSynthesis) return toast('Speech is not available here');
+      const u = new SpeechSynthesisUtterance(S.word); u.lang = 'en-GB'; speechSynthesis.cancel(); speechSynthesis.speak(u);
+    },
+    copyEntry() { if (S.entry) copyText(entryText(S.entry, 'txt'), 'Entry copied'); },
+    copyDef() { if (S.entry) copyText(firstDef(S.entry), 'Meaning copied'); },
+    print() { window.print(); },
+    export(btn) {
+      if (!S.entry) return;
+      const n = S.entry.word;
+      openMenu(btn, [{ label: 'Text (.txt)', run: () => download(n + '.txt', entryText(S.entry, 'txt')) }, { label: 'Markdown (.md)', run: () => download(n + '.md', entryText(S.entry, 'md')) }, { label: 'Web page (.html)', run: () => download(n + '.html', entryText(S.entry, 'html'), 'text/html') }]);
+    },
+    src(btn, k) { S.set.src[k] = S.set.src[k] ? 0 : 1; saveSet(); syncRibbon(); if (S.entry && S.view === 'entry') renderEntry(S.entry); },
+    ety() { S.set.ety = !S.set.ety; saveSet(); $('.page') && $('.page').classList.toggle('hide-ety', !S.set.ety); syncRibbon(); },
+    ex() { S.set.ex = !S.set.ex; saveSet(); $('.page') && $('.page').classList.toggle('hide-ex', !S.set.ex); syncRibbon(); },
+    gl() { S.set.gl = !S.set.gl; saveSet(); $('#rightBody > div') && $('#rightBody > div').classList.toggle('hide-gl', !S.set.gl); $('.page') && $('.page').classList.toggle('hide-gl', !S.set.gl); syncRibbon(); },
+    expandAll() { S.closed = {}; $$('.src').forEach(s => { s.classList.remove('closed'); $('header', s).setAttribute('aria-expanded', 'true'); }); },
+    collapseAll() { SRC_ORDER.forEach(k => { S.closed[k] = true; }); $$('.src').forEach(s => { s.classList.add('closed'); $('header', s).setAttribute('aria-expanded', 'false'); }); },
+    fontDown() { setZoom(S.set.zoom - 10); },
+    fontUp() { setZoom(S.set.zoom + 10); },
+    fontFace() { S.set.font = S.set.font === 'sans' ? 'serif' : 'sans'; saveSet(); if (S.entry && S.view === 'entry') renderEntry(S.entry); syncRibbon(); },
+    posf(btn, k) { S.set.posf = k; saveSet(); if (S.entry) renderThesaurus(S.entry); syncRibbon(); },
+    layout(btn, k) { S.set.flat = k === 'flat'; saveSet(); if (S.entry) renderThesaurus(S.entry); syncRibbon(); },
+    tsrc(btn, k) { S.set.tsrc[k] = S.set.tsrc[k] ? 0 : 1; saveSet(); if (S.entry) renderThesaurus(S.entry); syncRibbon(); },
+    copySyn() {
+      if (!S.entry) return;
+      const all = synonymsOf(S.entry);
+      if (!all.length) return toast('No synonyms');
+      copyText(all.join(', '), all.length + ' words copied');
+    },
+    findMode(btn, k) { S.find.mode = k; showFind(false); },
+    built(btn, k) { showBuiltIn(k); },
+    theme(btn, k) { applyTheme(k); },
+    leftPane() { S.set.left = !S.set.left; saveSet(); applyPanes(); syncRibbon(); },
+    rightPane() { S.set.right = !S.set.right; saveSet(); applyPanes(); syncRibbon(); },
+    reading() { const both = S.set.left || S.set.right; S.set.left = S.set.right = !both; saveSet(); applyPanes(); syncRibbon(); },
+    width(btn, k) { S.set.width = k; saveSet(); applyLayout(); syncRibbon(); },
+    dataView() { showData(); },
+    about() { showAbout(); }
+  };
+  function applyTheme(t) {
+    S.set.theme = t; saveSet(); document.body.dataset.theme = t; document.documentElement.dataset.theme = t; syncRibbon();
+  }
+  function applyPanes() {
+    document.body.classList.toggle('no-left', !S.set.left);
+    document.body.classList.toggle('no-right', !S.set.right);
+  }
+  function applyLayout() {
+    const root = document.documentElement.style;
+    root.setProperty('--fs', (16 * S.set.zoom / 100) + 'px');
+    root.setProperty('--pw', { narrow: '680px', normal: '860px', wide: '1120px' }[S.set.width] || '860px');
+    $('#zoom').value = S.set.zoom; $('#zoomPct').textContent = S.set.zoom + '%';
+  }
+  function setZoom(z) { S.set.zoom = Math.max(80, Math.min(150, z)); saveSet(); applyLayout(); }
+  function updateStatus() {
+    $('#stWords').textContent = fmtN(LC.count()) + ' words · 5 sources · offline';
+    const e = S.entry;
+    if (e && S.view === 'entry') {
+      const n = synonymsOf(e).length;
+      $('#stEntry').textContent = (e.h || e.word) + ': ' + (e.t ? e.t.length + (e.t.length === 1 ? ' meaning, ' : ' meanings, ') : '') + n + ' related words';
+    } else $('#stEntry').textContent = '';
+    $('#stBackend').textContent = (LC.provider.label || '') + ' · index ' + (LC.loadMs || 0) + ' ms';
+  }
+
+  // ---------------------------------------------------------------- search box + suggestions
+  const q = $('#q'), sugg = $('#sugg');
+  let sel = -1, suggTimer = 0;
+  function showSugg() {
+    const v = q.value.trim();
+    if (!v || /[*?]/.test(v)) { hideSugg(); return; }
+    const list = LC.complete(v, 8);
+    if (!list.length) { hideSugg(); return; }
+    sugg.replaceChildren(...list.map((w, i) => h('li', { role: 'option', 'data-w': w, id: 'sg' + i, 'aria-selected': 'false' }, h('span', { text: w }), dots(LC.flagsOf(w)))));
+    sugg.hidden = false; q.setAttribute('aria-expanded', 'true'); sel = -1;
+  }
+  function hideSugg() { sugg.hidden = true; q.setAttribute('aria-expanded', 'false'); sel = -1; }
+  function moveSel(d) {
+    const items = $$('li', sugg); if (!items.length) return;
+    sel = (sel + d + items.length) % items.length;
+    items.forEach((li, i) => li.setAttribute('aria-selected', String(i === sel)));
+    q.setAttribute('aria-activedescendant', items[sel].id);
+  }
+  q.addEventListener('input', () => { clearTimeout(suggTimer); suggTimer = setTimeout(showSugg, 40); });
+  q.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (sugg.hidden) showSugg(); else moveSel(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); moveSel(-1); }
+    else if (e.key === 'Escape') { hideSugg(); q.blur(); }
+  });
+  $('#searchForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const pick = sel >= 0 ? $$('li', sugg)[sel] : null;
+    const v = pick ? pick.dataset.w : q.value;
+    hideSugg(); lookup(v);
+  });
+  sugg.addEventListener('mousedown', e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); hideSugg(); lookup(li.dataset.w); } });
+  q.addEventListener('blur', () => setTimeout(hideSugg, 120));
+  q.addEventListener('focus', () => q.select());
+
+  // ---------------------------------------------------------------- global events
+  document.addEventListener('click', e => {
+    const w = e.target.closest('[data-w]');
+    if (w && !w.closest('#sugg')) {
+      e.preventDefault();
+      if (e.altKey) { copyText(w.dataset.w, 'Copied ' + w.dataset.w); return; }
+      lookup(w.dataset.w);
+      if (window.innerWidth <= 1100) document.body.classList.remove('show-left', 'show-right');
+    }
+  });
+  document.addEventListener('keydown', e => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('a.w, .wl li')) { e.preventDefault(); lookup(e.target.dataset.w); }
+    if (e.key === 'Escape') closeMenu();
+    if ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); q.focus(); }
+    else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); ACT.back(); }
+    else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); ACT.fwd(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && S.word) { e.preventDefault(); ACT.save(); }
+  });
+  $$('#leftSeg button').forEach(b => b.addEventListener('click', () => { S.set.seg = b.dataset.l; saveSet(); renderLeft(); }));
+  $('#rightClose').addEventListener('click', () => { S.set.right = false; saveSet(); applyPanes(); document.body.classList.remove('show-right'); syncRibbon(); });
+  $('#themeBtn').addEventListener('click', () => { const dark = document.body.dataset.theme === 'dark' || (document.body.dataset.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); applyTheme(dark ? 'light' : 'dark'); });
+  $('#brand').addEventListener('click', e => { e.preventDefault(); showStart(true); });
+  $('#zoom').addEventListener('input', e => setZoom(+e.target.value));
+  $('#zoomIn').addEventListener('click', () => setZoom(S.set.zoom + 5));
+  $('#zoomOut').addEventListener('click', () => setZoom(S.set.zoom - 5));
+  $('#fileIn').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const text = await f.text();
+    let name = f.name.replace(/\.[^.]+$/, ''), ws = [];
+    try {
+      const j = JSON.parse(text);
+      if (Array.isArray(j.words)) { name = j.name || name; ws = j.words; }
+      else if (Array.isArray(j)) ws = j;
+      else { Object.keys(j).forEach(k => { if (Array.isArray(j[k])) { S.lists[k] = Array.from(new Set((S.lists[k] || []).concat(j[k].map(x => LC.norm(String(x)))))); } }); saveLists(); renderLeft(); return toast('Lists imported'); }
+    } catch (er) { ws = text.split(/[\r\n,;\t]+/); }
+    ws = ws.map(x => LC.norm(String(x))).filter(Boolean);
+    S.lists[name] = Array.from(new Set((S.lists[name] || []).concat(ws)));
+    saveLists(); S.set.seg = 'saved'; saveSet(); renderLeft(); toast(ws.length + ' words imported into ' + name);
+  });
+  // titlebar pane buttons for narrow screens
+  (function () {
+    const mk = (id, text, title, cls, fn) => { const b = h('button', { id, type: 'button', class: 'icon narrow ' + cls, title, 'aria-label': title, text, onclick: fn }); $('#titlebar').insertBefore(b, $('#themeBtn')); };
+    mk('navBtn', '☰', 'Navigation pane', 'only-small', () => document.body.classList.toggle('show-left'));
+    mk('thesBtn', '▤', 'Thesaurus pane', 'only-mid', () => document.body.classList.toggle('show-right'));
+  })();
+
+  // ---------------------------------------------------------------- API provider hooks (api.js adds LC.useApi)
+  LC.useStatic = async () => { LC.provider = LC.providers.static; };
+
+  // ---------------------------------------------------------------- start
+  async function boot() {
+    document.body.dataset.theme = S.set.theme; document.documentElement.dataset.theme = S.set.theme;
+    applyPanes(); applyLayout(); buildRibbon();
+    try {
+      const cfg = store.get('backend', { kind: 'static' });
+      if (cfg.kind === 'api' && LC.useApi) { try { await LC.useApi(cfg.url); } catch (e) { LC.provider = LC.providers.static; } }
+      await LC.init();
+    } catch (err) {
+      $('#bootMsg').innerHTML = '';
+      $('#bootMsg').append(h('b', { text: 'The dictionary data could not be loaded. ' }), h('br'), String(err.message || err), h('br'), 'Run build/build_data.py to create the data folder.');
+      return;
+    }
+    buildRibbon();
+    const m = /^#\/w\/(.+)$/.exec(location.hash);
+    if (m) { history.replaceState({ i: 0, w: decodeURIComponent(m[1]) }, '', location.hash); await lookup(decodeURIComponent(m[1]), { nav: false }); }
+    else { history.replaceState({ i: 0 }, '', location.pathname + location.search); showStart(false); }
+    $('#boot').hidden = true;
+    window.LCApp = { S, lookup, showFind, ACT };
+    $('#q').focus();
+  }
+  boot();
+})();
