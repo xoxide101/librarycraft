@@ -46,6 +46,7 @@
     word: null, entry: null, view: 'start',
     recent: store.get('recent', []),
     lists: store.get('lists', { Saved: [] }),
+    browse: { l: 'A', t: 'all', p: 0 },
     find: { mode: 'pattern', q: '', min: '', max: '', common: true, list: '' },
     depth: 0, maxDepth: 0, closed: {}
   };
@@ -488,6 +489,50 @@
     items.push('-', { label: 'New list…', run: () => { const n = (prompt('Name for the new list') || '').trim(); if (n) { S.lists[n] = S.lists[n] || []; saveLists(); addManyMenu(anchor, words); } } });
     openMenu(anchor, items);
   }
+  // ---------------------------------------------------------------- browse A-Z
+  const BROWSE_TYPES = [['all', 'All'], ['word', 'Single words'], ['compound', 'Compound (hyphenated)'], ['phrase', 'Phrases']];
+  const bucketOf = w => {
+    const c = w.charAt(0).normalize('NFD').charAt(0).toUpperCase();
+    return /[A-Z]/.test(c) ? c : /[0-9]/.test(c) ? '0-9' : '#';
+  };
+  const typeOf = w => w.indexOf(' ') >= 0 ? 'phrase' : w.indexOf('-') >= 0 ? 'compound' : 'word';
+  let browseIdx = null;
+  function browseIndex() {
+    if (browseIdx) return browseIdx;
+    const ix = {};
+    for (let i = 0, n = LC.count(); i < n; i++) {
+      const w = LC.wordAt(i), b = bucketOf(w), t = typeOf(w);
+      const e = ix[b] || (ix[b] = { all: [], word: [], compound: [], phrase: [] });
+      e.all.push(w); e[t].push(w);
+    }
+    return (browseIdx = ix);
+  }
+  function showBrowse() {
+    S.view = 'browse';
+    const B = S.browse, ix = browseIndex(), PAGE = 500;
+    const letters = ['0-9'].concat('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), ['#']);
+    const cell = ix[B.l] || { all: [], word: [], compound: [], phrase: [] };
+    const list = cell[B.t], pages = Math.max(1, Math.ceil(list.length / PAGE));
+    B.p = Math.min(Math.max(0, B.p), pages - 1);
+    const slice = list.slice(B.p * PAGE, B.p * PAGE + PAGE);
+    const tot = t => Object.keys(ix).reduce((a, k) => a + ix[k][t].length, 0);
+    const bar = h('div', { class: 'modes az', role: 'group', 'aria-label': 'Letter' }, letters.map(l => {
+      const n = ix[l] ? ix[l][B.t].length : 0;
+      return h('button', { type: 'button', 'aria-pressed': String(B.l === l), disabled: n ? false : true, title: l + ': ' + n.toLocaleString() + ' entries', text: l, onclick: () => { B.l = l; B.p = 0; showBrowse(); } });
+    }));
+    const types = h('div', { class: 'modes' }, BROWSE_TYPES.map(([k, label]) => h('button', { type: 'button', 'aria-pressed': String(B.t === k), text: label + ' (' + tot(k).toLocaleString() + ')', onclick: () => { B.t = k; B.p = 0; showBrowse(); } })));
+    const pager = () => pages > 1 ? h('div', { class: 'count' },
+      h('button', { class: 'chip', type: 'button', text: '◀ Previous', disabled: B.p === 0, onclick: () => { B.p--; showBrowse(); } }), ' page ' + (B.p + 1) + ' of ' + pages + ' ',
+      h('button', { class: 'chip', type: 'button', text: 'Next ▶', disabled: B.p >= pages - 1, onclick: () => { B.p++; showBrowse(); } })) : null;
+    setView(h('article', { class: 'page paper' }, h('h1', { text: 'Browse A\u2013Z' }),
+      h('p', { class: 'note', text: 'Every entry in the library: single words, hyphenated compounds and multi-word phrases. 0\u20139 holds entries starting with a digit; # holds symbols and other characters.' }),
+      types, bar,
+      h('div', { class: 'count' }, list.length.toLocaleString() + ' entries under ' + B.l + ' \u00b7 ' + BROWSE_TYPES.find(x => x[0] === B.t)[1].toLowerCase(),
+        slice.length ? [' \u00b7 ', h('button', { class: 'chip', type: 'button', text: 'Copy page', onclick: () => copyText(slice.join('\n'), 'Words copied') }), ' ', h('button', { class: 'chip', type: 'button', 'data-menu': '1', text: 'Add page to list \u25be', onclick: ev => addManyMenu(ev.currentTarget, slice) })] : null),
+      pager(), slice.length ? h('div', { class: 'results' }, slice.map(w => h('button', { class: 'chip', type: 'button', 'data-w': w }, w, dots(LC.flagsOf(w))))) : h('p', { class: 'empty', text: 'Nothing here.' }), pager()));
+    $('#rightTitle').textContent = 'Thesaurus';
+    syncRibbon(); updateStatus();
+  }
   let builtKey = 'ox3';
   function showBuiltIn(key, band) {
     S.view = 'lists'; builtKey = key;
@@ -623,6 +668,9 @@
       ['Details', [{ act: 'gl', icon: '💡', label: 'Meanings', on: () => S.set.gl }, { act: 'copySyn', icon: '📋', label: 'Copy synonyms', dis: noWord }, { act: 'rightPane', icon: '▤', label: 'Pane', on: () => S.set.right }]],
       ['Sources', [{ act: 'tsrc', arg: 't', dot: 't', label: 'WordNet', tip: 'Synonym sets with meanings', on: () => !!S.set.tsrc.t }, { act: 'tsrc', arg: 'r', dot: 'r', label: 'Roget', tip: 'Roget\u2019s 21st Century Thesaurus (private copy)', on: () => !!S.set.tsrc.r }, { act: 'tsrc', arg: 'm', dot: 'm', label: 'Moby', tip: 'Moby Thesaurus: about 2.5 million related words', on: () => !!S.set.tsrc.m }]]
     ],
+    browse: [
+      ['Show', BROWSE_TYPES.map(([k, l], i) => ({ act: 'browseType', arg: k, icon: ['\u2211', 'Aa', 'a-b', '\u201c\u201d'][i], label: l.replace(' (hyphenated)', ''), on: () => S.view === 'browse' && S.browse.t === k }))]
+    ],
     find: [
       ['Search type', [['pattern', 'Pattern', 'c?t'], ['starts', 'Starts with', 'ab…'], ['ends', 'Ends with', '…ing'], ['contains', 'Contains', '…x…'], ['anagram', 'Anagram', '⇄'], ['letters', 'From letters', '🔤']].map(([k, l, i]) => ({ act: 'findMode', arg: k, icon: i, label: l, on: () => S.view === 'find' && S.find.mode === k }))]
     ],
@@ -639,12 +687,12 @@
       ['Data', [{ act: 'dataView', icon: '🗄', label: 'Data source', tip: 'Built-in files or a server database' }, { act: 'about', icon: 'ℹ', label: 'Sources & licences' }]]
     ]
   };
-  const TABS = [['home', 'Home'], ['dictionary', 'Dictionary'], ['thesaurus', 'Thesaurus'], ['find', 'Find words'], ['lists', 'Word lists'], ['view', 'View'], ['data', 'Data']];
+  const TABS = [['home', 'Home'], ['dictionary', 'Dictionary'], ['thesaurus', 'Thesaurus'], ['browse', 'Browse A\u2013Z'], ['find', 'Find words'], ['lists', 'Word lists'], ['view', 'View'], ['data', 'Data']];
   function noWord() { return !S.word; }
 
   function buildRibbon() {
     const tabs = $('#tabs'); tabs.replaceChildren();
-    TABS.forEach(([k, label]) => tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(S.set.tab === k), text: label, onclick: () => { setTab(k); if (k === 'find' && S.view !== 'find') showFind(false); if (k === 'lists' && S.view !== 'lists') showBuiltIn(builtKey); } })));
+    TABS.forEach(([k, label]) => tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(S.set.tab === k), text: label, onclick: () => { setTab(k); if (k === 'browse' && S.view !== 'browse') showBrowse(); if (k === 'find' && S.view !== 'find') showFind(false); if (k === 'lists' && S.view !== 'lists') showBuiltIn(builtKey); } })));
     const rp = h('div', { class: 'rp', role: 'tabpanel' });
     (RIBBON[S.set.tab] || []).forEach(([name, items]) => {
       const body = h('div', { class: 'grp-body' });
@@ -725,6 +773,7 @@
       if (!all.length) return toast('No synonyms');
       copyText(all.join(', '), all.length + ' words copied');
     },
+    browseType(btn, k) { S.browse.t = k; S.browse.p = 0; showBrowse(); },
     findMode(btn, k) { S.find.mode = k; showFind(false); },
     built(btn, k) { showBuiltIn(k); },
     theme(btn, k) { applyTheme(k); },
@@ -761,6 +810,7 @@
 
   // ---------------------------------------------------------------- search box + suggestions
   const q = $('#q'), sugg = $('#sugg');
+  $('#qClear').addEventListener('click', () => { q.value = ''; q.dispatchEvent(new Event('input')); q.focus(); });
   let sel = -1, suggTimer = 0;
   function showSugg() {
     const v = q.value.trim();

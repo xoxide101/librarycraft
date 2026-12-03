@@ -52,8 +52,12 @@ button{cursor:pointer}
 .mark b{color:var(--amber2);font-weight:900}
 .doctitle{font-weight:600;opacity:.85;white-space:nowrap}
 #searchForm{position:relative;flex:1;max-width:640px;margin-left:auto;display:flex;gap:6px}
-#q{flex:1;min-width:0;height:34px;border:1px solid #0003;border-radius:6px;padding:0 12px;background:#fff;color:#241c00;font-size:15px}
+#q{flex:1;min-width:0;height:34px;border:1px solid #0003;border-radius:6px;padding:0 34px 0 12px;background:#fff;color:#241c00;font-size:15px}
 #q::placeholder{color:#7a6c36}
+.qwrap{position:relative;flex:1;display:flex;min-width:0}
+#qClear{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:0;border-radius:50%;background:transparent;color:#5a4d1a;font-size:14px;line-height:1;cursor:pointer;padding:0}
+#qClear:hover,#qClear:focus-visible{background:#0002}
+#q:placeholder-shown~#qClear{display:none}
 #goBtn{height:34px;padding:0 16px;border:1px solid #0004;border-radius:6px;background:#2a2000;color:#fff;font-weight:600}
 #goBtn:hover{background:#4a3800}
 .icon{width:34px;height:34px;display:inline-grid;place-items:center;border:1px solid #0003;border-radius:6px;background:#ffffff55;font-size:1.1rem;padding:0}

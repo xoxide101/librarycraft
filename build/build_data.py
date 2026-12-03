@@ -21,8 +21,13 @@ MAX_SHARD = 700_000          # bytes; bigger prefixes are split one letter deepe
 FLAG = {'w': 1, 'o': 2, 't': 4, 'g': 8, 'l': 16, 'm': 32, 'r': 64}   # webster, oxford, wordnet, modern terms, lists, moby thesaurus
 
 
+def fix_codes(w):
+    # a few Webster headwords keep raw codes: \d8 is a prefix mark, \91 is the ae ligature
+    return w.replace('\\d8', '').replace('\\91', '\u00e6')
+
+
 def norm(w):
-    return re.sub(r'\s+', ' ', w.strip().lower())
+    return re.sub(r'\s+', ' ', fix_codes(w).strip().lower())
 
 
 def clean(s):
@@ -68,7 +73,7 @@ def load_webster():
         seen.add(sig)
         e = E(key)
         if word.strip() != key and 'h' not in e and word.strip()[:1].isupper():
-            e['h'] = word.strip()
+            e['h'] = fix_codes(word).strip()
         e.setdefault('w', []).append([wtype.strip(), d])
         n += 1
     return n
