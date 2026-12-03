@@ -796,6 +796,55 @@
     out.defs = out.defs.filter(d => { const k = d.def.toLowerCase().slice(0, 60); if (seen.has(k) || d.def.length < 4) return false; seen.add(k); return true; });
     return out;
   }
+  // Related matches found inside the library: other spellings, base forms and close spellings that already have details.
+  function relatedPanel(w) {
+    const box = h('section', { class: 'uform' }, h('h2', { text: 'Related matches in the library' }));
+    const cands = [];
+    const seen = new Set([w]);
+    const add = (word, kind) => { if (!seen.has(word) && (LC.has(word) || S.user[word]) && isDefined(word)) { seen.add(word); cands.push({ word, kind }); } };
+    variantsOf(w).forEach(v => add(v, 'another way of writing it'));
+    LC.baseForms(w).forEach(b => add(b, 'base form'));
+    const osa = (a, b) => {
+      const d = []; for (let i = 0; i <= a.length; i++) { d[i] = [i]; } for (let j = 1; j <= b.length; j++) d[0][j] = j;
+      for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+      return d[a.length][b.length];
+    };
+    const maxD = w.length >= 9 ? 2 : 1;
+    try { LC.suggest(w, 10).forEach(s => { if (cands.length < (cands.length ? 4 : 5) && Math.abs(s.length - w.length) <= 2 && osa(s, w) <= maxD) add(s, 'similar spelling'); }); } catch (e) { /* no suggestions */ }
+    if (!cands.length) { box.append(h('p', { class: 'note', text: 'Nothing close enough with a definition. Try Search online below.' })); return box; }
+    box.append(h('p', { class: 'note', text: 'Words that look related and already have details. Pick what applies; nothing is saved until you press Save.' }));
+    const setVal = (id, v) => { const el = $('#' + id); if (el) el.value = v; };
+    const addTo = (id, v) => { const el = $('#' + id); if (!el) return; const cur = el.value.split(',').map(x => x.trim()).filter(Boolean); if (!cur.includes(v)) cur.push(v); el.value = cur.join(', '); };
+    const list = h('div', null);
+    box.append(list);
+    cands.slice(0, 6).forEach(({ word, kind }) => {
+      const row = h('div', { class: 'sug' }, h('span', { class: 'badge', text: kind }), ' ', h('b', { text: word }), h('span', { class: 'note', text: ' loading\u2026' }));
+      list.append(row);
+      LC.entry(word).then(raw => {
+        const e = S.user[word] ? Object.assign({}, raw, { u: [S.user[word]] }) : raw;
+        const g = glanceLines(e)[0];
+        const syn = [];
+        (e.t || []).forEach(s => s[1].forEach(x => { if (x !== word && x !== w && !syn.includes(x)) syn.push(x); }));
+        (e.x || []).forEach(s => (s[2] || []).forEach(x => { if (x !== word && x !== w && !syn.includes(x)) syn.push(x); }));
+        const pos = g && ['noun', 'verb', 'adjective', 'adverb', 'phrase'].includes(g[0]) ? g[0] : '';
+        const label = kind === 'another way of writing it' ? 'Alternative form of' : kind === 'base form' ? 'Form of' : 'Use definition';
+        row.replaceChildren(...[h('span', { class: 'badge', text: kind }), ' ', h('a', { href: '#/w/' + encodeURIComponent(word), target: '_blank', rel: 'noopener', text: word }),
+          ' ' + (g ? (g[0] ? g[0] + ': ' : '') + sentence(g[1]).slice(0, 220) : 'no text'),
+          h('button', { class: 'chip', type: 'button', text: label, onclick: () => {
+            if (pos) setVal('uPos', pos);
+            if (kind === 'another way of writing it') setVal('uDef', 'Alternative form of ' + word + '.');
+            else if (kind === 'base form') setVal('uDef', 'Form of ' + word + '.');
+            else if (g) setVal('uDef', sentence(g[1]));
+            setVal('uNote', (kind === 'similar spelling' ? 'Definition copied from ' : 'Linked to ') + word);
+          } }),
+          syn.length ? h('button', { class: 'chip', type: 'button', text: 'Add its synonyms (' + Math.min(syn.length, 6) + ')', onclick: () => syn.slice(0, 6).forEach(x => addTo('uSyn', x)) }) : null].filter(Boolean));
+      }).catch(() => { row.remove(); });
+    });
+    return box;
+  }
   function onlinePanel(w) {
     const res = h('div', null);
     const setVal = (id, v) => { const el = $('#' + id); if (el) el.value = v; };
@@ -849,15 +898,13 @@
           h('button', { class: 'chip', type: 'button', text: 'Skip \u25b6', disabled: F.i >= list.length - 1, onclick: () => { F.i++; showFill(); } }),
           h('button', { class: 'chip', type: 'button', text: 'Open entry', onclick: () => lookup(w) }));
         page.append(card);
-        const forms = LC.baseForms(w).filter(b => b !== w && LC.has(b) && (LC.flagsOf(b) & DEF_MASK));
         const hints = h('div', { class: 'note' });
-        if (forms.length) hints.append('Possibly a form of: ', forms.slice(0, 4).map(b => h('button', { class: 'chip', type: 'button', text: 'Use \u201cform of ' + b + '\u201d', onclick: () => { const d = $('#uDef'); d.value = 'Form of ' + b + '.'; } })));
         if (F.need === 'syn') {
           const ent = h('span', { text: ' Loading the current definition\u2026' }); hints.append(ent);
           LC.entry(w).then(e => { const g = e && glanceLines(e)[0]; ent.textContent = g ? ' Current: ' + (g[0] ? g[0] + ' ' : '') + g[1] : ' No definition found.'; }).catch(() => { ent.textContent = ''; });
         }
         if (hints.childNodes.length) page.append(hints);
-        page.append(onlinePanel(w), userEditor(w, F.need === 'def', after));
+        page.append(relatedPanel(w), onlinePanel(w), userEditor(w, F.need === 'def', after));
       }
     } else if (F.mode === 'add') {
       const inp = h('input', { type: 'text', id: 'fillWord', placeholder: 'Word or phrase to add or complete', value: F.word || '', 'aria-label': 'Word or phrase', autocapitalize: 'off' });
@@ -867,7 +914,7 @@
       if (F.word) {
         const known = LC.has(F.word);
         page.append(h('p', { class: 'note', text: known ? '\u201c' + F.word + '\u201d is already in the library' + (LC.flagsOf(F.word) & DEF_MASK ? ' with a definition; your details will be added beside the others.' : ' without a definition.') : '\u201c' + F.word + '\u201d is new: it will be added as your own entry.' }),
-          onlinePanel(F.word), userEditor(F.word, !(LC.flagsOf(F.word) & DEF_MASK), w => { F.word = ''; toast('Saved \u201c' + w + '\u201d'); showFill(); }));
+          relatedPanel(F.word), onlinePanel(F.word), userEditor(F.word, !(LC.flagsOf(F.word) & DEF_MASK), w => { F.word = ''; toast('Saved \u201c' + w + '\u201d'); showFill(); }));
       }
     } else if (F.mode === 'bulk') {
       const ta = h('textarea', { rows: '9', id: 'bulkText', placeholder: 'rizz up | verb | to flirt with or charm someone | charm; flirt | ignore\nsalty - irritated, annoyed or bitter\njustaword', 'aria-label': 'Bulk entries' }); ta.value = F.bulk || '';
