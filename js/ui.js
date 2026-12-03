@@ -1218,6 +1218,11 @@
       h('button', { class: 'btn', type: 'button', text: 'Check spelling', onclick: () => { SP.text = ta.value; spellRun(); drawSpell(); } }), ' ',
       h('button', { class: 'chip', type: 'button', text: 'Copy text', onclick: () => copyText(ta.value, 'Text copied') }), ' ',
       h('button', { class: 'chip', type: 'button', text: 'Save as .txt', onclick: () => download((SP.name ? SP.name.replace(/\.[^.]+$/, '') : 'document') + '-checked.txt', ta.value, 'text/plain') }), ' ',
+      h('button', { class: 'chip', type: 'button', text: 'Save as PDF', title: 'Opens the print dialog: choose Save as PDF', onclick: () => {
+        const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to save as PDF');
+        w.document.write('<!doctype html><meta charset="utf-8"><title>' + (SP.name || 'document').replace(/[<&]/g, '') + '</title><pre style="font:12pt/1.5 Georgia,serif;white-space:pre-wrap;margin:2cm"></pre>');
+        w.document.querySelector('pre').textContent = ta.value; w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+      } }), ' ',
       h('button', { class: 'chip', type: 'button', text: 'Clear', onclick: () => { SP.text = ''; SP.name = ''; SP.res = null; showSpell(); } })));
     page.append(h('div', { class: 'count' }, opt('caps', 'Ignore ALL-CAPS words'), ' \u00b7 ', opt('cap', 'Ignore Capitalised words (names)'), ' \u00b7 ', opt('strict', 'Stricter: flag words with no definition'), SP.name ? ' \u00b7 File: ' + SP.name : ''));
     page.append(ta, h('div', { id: 'spellOut' }));
