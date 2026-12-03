@@ -633,7 +633,7 @@
   // ---------------------------------------------------------------- browse A-Z
   const BROWSE_TYPES = [['all', 'All'], ['word', 'Single words'], ['compound', 'Compound (hyphenated)'], ['phrase', 'Phrases']];
   const BROWSE_STATUS = [['all', 'All'], ['def', 'With definitions'], ['syn', 'With synonyms'], ['none', 'Words only (no definition)'], ['mine', 'My records']];
-  const DEF_MASK = 1 | 2 | 4 | 8 | 256, SYN_MASK = 4 | 32 | 64;
+  const DEF_MASK = 1 | 2 | 4 | 8 | 256 | 512, SYN_MASK = 4 | 32 | 64;
   const typeOf = w => w.indexOf(' ') >= 0 ? 'phrase' : w.indexOf('-') >= 0 ? 'compound' : 'word';
   let browseIdx = null;
   function browseIndex() {

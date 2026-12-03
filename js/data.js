@@ -7,7 +7,7 @@
   'use strict';
   const LC = (window.LC = window.LC || {});
   const V = window.LC_V || '1';
-  const F = { W: 1, O: 2, T: 4, G: 8, L: 16, M: 32, R: 64, V: 128, X: 256 };
+  const F = { W: 1, O: 2, T: 4, G: 8, L: 16, M: 32, R: 64, V: 128, X: 256, U: 512 };
   LC.F = F;
 
   // ---- script-tag loading (so shards work from file://) -------------------------------------------------------

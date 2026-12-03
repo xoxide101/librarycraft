@@ -48,7 +48,7 @@ function clean_err(Throwable $e, array $p): string {
     return preg_replace('/\s+/', ' ', $m);
 }
 
-const TABLES = ['words', 'webster', 'oxford', 'senses', 'modern', 'wordlists', 'moby', 'roget', 'wiktionary'];
+const TABLES = ['words', 'webster', 'oxford', 'senses', 'modern', 'wordlists', 'moby', 'roget', 'wiktionary', 'ref_terms', 'ref_emoji', 'ref_urban', 'meta'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $p = $_POST;
@@ -99,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo = connect($p, true);
             $made = [];
             foreach (preg_split('/;\s*\n/', (string)file_get_contents($GLOBALS['schemaFile'])) as $st) {
-                if (preg_match('/CREATE TABLE\s+`?(\w+)`?/i', $st, $m) && !$pdo->query('SHOW TABLES LIKE ' . $pdo->quote($m[1]))->fetchColumn()) {
+                if (preg_match('/CREATE TABLE\s+(?:IF NOT EXISTS\s+)?`?(\w+)`?/i', $st, $m) && !$pdo->query('SHOW TABLES LIKE ' . $pdo->quote($m[1]))->fetchColumn()) {
                     $pdo->exec(preg_replace('/ENGINE=InnoDB\s*$/i', 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin', substr($st, strpos($st, 'CREATE TABLE')))); $made[] = $m[1];
                 }
             }

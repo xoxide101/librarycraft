@@ -18,7 +18,7 @@ SRC = HERE.parent / 'sources'
 OUT = HERE.parent / 'data'
 MAX_SHARD = 700_000          # bytes; bigger prefixes are split one letter deeper
 
-FLAG = {'w': 1, 'o': 2, 't': 4, 'g': 8, 'l': 16, 'm': 32, 'r': 64, 'v': 128, 'x': 256}   # webster, oxford, wordnet, modern terms, lists, moby thesaurus
+FLAG = {'w': 1, 'o': 2, 't': 4, 'g': 8, 'l': 16, 'm': 32, 'r': 64, 'v': 128, 'x': 256, 'u': 512}   # webster, oxford, wordnet, modern terms, lists, moby thesaurus
 
 
 def fix_codes(w):
@@ -570,6 +570,9 @@ def main():
     write_lists()
     sq = write_sqlite(words)
     write_mariadb(words)
+    import dbdump
+    dbdump.add_extras(OUT / 'librarycraft.db')
+    dbdump.write_schema()
     print('headwords', len(words), '| shards', nshards, '%.1f MB' % (shard_bytes / 1e6), '| biggest', biggest, '| splits', len(splits))
     print('index.js %.1f MB | sqlite %.1f MB | %.0fs' % (ib / 1e6, sq / 1e6, time.time() - t0))
 

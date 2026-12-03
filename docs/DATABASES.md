@@ -5,8 +5,25 @@ LibraryCraft always keeps the word list in memory. Only the entries differ by ba
 | Backend | Setup | Notes |
 |---|---|---|
 | Built-in files | none | Static shards in `data/s/`. Works from any web server and offline. |
-| Server database | `api/api.php` + a database | SQLite, MariaDB or MySQL through PDO. Tested with SQLite and MariaDB 11. |
+| Server database | `api/api.php` + a database | SQLite, MariaDB or MySQL through PDO. Tested with SQLite and MariaDB (10.5 and 11). |
 | Browser database | planned | sql.js/OPFS, for people with no server at all. |
+
+## The stand-alone database
+
+Everything lives in one database: the dictionary and thesaurus tables, the Reference tables (`ref_terms`, `ref_emoji`, `ref_urban`), a `meta` table, and `user_records` for entries you add yourself.
+
+- `data/librarycraft.db` is the SQLite copy.
+- `data/sql/librarycraft_full.sql` (and `.sql.gz`) is a complete MariaDB / MySQL dump. Import with `mariadb -u USER -p < librarycraft_full.sql`. It drops and recreates the data tables, and only creates `user_records` if it is missing, so re-importing a newer dump updates the dictionary and keeps your records.
+- `python build/dbdump.py` rewrites the dump from the SQLite file.
+
+### Updating, and refreshing the offline copy
+
+1. **Server database:** open `setup.php`, enter the admin login, and use **Sync**. It reloads only the tables whose row counts differ and never touches `user_records`.
+2. **Your own entries:** in the app, Fill in (or Data) > **Export SQL** gives a `.sql` file of `REPLACE INTO user_records` statements. Import it into the database.
+3. **Back to the offline files:** `python build/export_static.py` rebuilds `data/` and `ref/` from the database, with your records merged in as My additions. For a server database use `--mysql HOST:PORT:DB:USER:PASS` (needs `pip install pymysql`). Use `--out FOLDER` to write somewhere else.
+
+An export from the SQLite file reproduces the original offline files exactly (all shards, lists and Reference data compare equal).
+
 
 ## SQLite (simplest server option)
 
