@@ -1,0 +1,431 @@
+API	Application programming interface: a defined set of functions or requests that lets one program use the services of another.
+SDK	Software development kit: a bundle of libraries, tools and documentation for building software for a platform.
+CLI	Command-line interface: a text-based way of controlling a program by typing commands.
+GUI	Graphical user interface: windows, icons and buttons used to operate software.
+IDE	Integrated development environment: an editor combined with a debugger, build tools and other developer aids.
+algorithm	A finite, step-by-step procedure for solving a problem or computing a result.
+data structure	A way of organising data in memory so it can be used efficiently, such as an array, list, tree or hash table.
+array	An ordered collection of items stored contiguously and accessed by numeric index.
+linked list	A sequence of nodes where each node holds a value and a reference to the next node.
+stack	A last-in, first-out collection: items are added and removed at the same end.
+queue	A first-in, first-out collection: items are added at the back and removed from the front.
+heap	A tree-based structure that always gives quick access to its smallest or largest item; also, the memory region used for dynamic allocation.
+hash table	A structure that maps keys to values by computing a hash of the key to find its storage slot.
+hash function	A function that turns data of any size into a fixed-size value, used for lookup, checksums and security.
+binary tree	A tree in which every node has at most two children.
+graph	A set of nodes connected by edges, used to model networks and relationships.
+recursion	A technique in which a function solves a problem by calling itself on a smaller version of the problem.
+iteration	Repeating a set of instructions, usually with a loop.
+loop	A construct that repeats code while a condition holds or for each item in a collection.
+variable	A named storage location whose value can change while a program runs.
+constant	A named value that cannot change after it is set.
+function	A named, reusable block of code that takes inputs and may return a result.
+method	A function that belongs to an object or class.
+parameter	A named input that a function declares; the values passed to it are arguments.
+argument	A value passed to a function when it is called.
+return value	The result a function hands back to its caller.
+class	A blueprint that defines the data and behaviour of a kind of object.
+object	An instance of a class: a bundle of data and the functions that operate on it.
+instance	A specific object created from a class.
+inheritance	A mechanism by which one class takes on the properties and methods of another.
+polymorphism	The ability to treat objects of different types through a common interface.
+encapsulation	Hiding an object's internal details behind a controlled interface.
+abstraction	Hiding complexity so that only the essential features are visible.
+interface	A contract that lists the methods a type must provide, without saying how.
+type system	The rules a language uses to classify values and check that they are used correctly.
+static typing	Checking types at compile time, before the program runs.
+dynamic typing	Checking types while the program runs.
+generic	Code written to work with many types, with the type supplied later.
+compiler	A program that translates source code into machine code or another lower-level form.
+interpreter	A program that executes source code directly, statement by statement, without a separate compile step.
+transpiler	A compiler that converts source code from one language into another of similar level.
+linker	A tool that combines compiled pieces of code into a single executable.
+bytecode	A compact, portable instruction set run by a virtual machine.
+virtual machine	Software that emulates a computer, or a runtime that executes bytecode.
+runtime	The period when a program is running, or the environment that supports a program while it runs.
+source code	The human-readable text of a program.
+machine code	The binary instructions a processor executes directly.
+assembly language	A low-level language whose statements map nearly one-to-one to machine instructions.
+syntax	The rules for how code must be written to be valid in a language.
+semantics	The meaning of code, as opposed to its form.
+token	The smallest meaningful unit in source code, such as a keyword or operator; in language models, a chunk of text the model reads and writes.
+parser	A program that analyses text according to a grammar and builds a structured representation of it.
+abstract syntax tree	A tree that represents the structure of source code after parsing.
+regular expression	A compact pattern language for matching and manipulating text.
+string	A sequence of characters treated as text.
+integer	A whole number with no fractional part.
+floating point	A way of storing real numbers using a significand and exponent, which can introduce rounding error.
+boolean	A value that is either true or false.
+null	A value that represents the absence of a value.
+pointer	A variable that holds the memory address of another value.
+reference	A value that refers to another object rather than copying it.
+memory leak	Memory that a program has allocated but never releases, so usage grows over time.
+garbage collection	Automatic reclaiming of memory that a program no longer uses.
+stack overflow	An error caused by using more call-stack space than is available, often through runaway recursion.
+buffer overflow	A bug where data is written past the end of a memory buffer, often a security flaw.
+race condition	A bug that depends on the unpredictable timing of concurrent operations.
+deadlock	A state in which tasks each wait for the other to release a resource, so none can proceed.
+thread	A sequence of instructions that can run independently within a process.
+process	A running program with its own memory space.
+concurrency	Making progress on several tasks at overlapping times.
+parallelism	Doing several computations at the same moment on multiple processors.
+mutex	A lock that lets only one thread at a time use a shared resource.
+semaphore	A counter-based mechanism for controlling access to a limited number of resources.
+asynchronous	Not waiting for an operation to finish before continuing with other work.
+callback	A function passed to other code to be called later, when something happens.
+promise	An object that represents the eventual result of an asynchronous operation.
+async/await	Syntax that lets asynchronous code be written in a sequential style.
+event loop	A loop that waits for events and dispatches them to handlers.
+exception	An error condition that interrupts normal flow and can be caught and handled.
+debugging	Finding and fixing defects in software.
+debugger	A tool that lets you pause a program, inspect its state and step through it.
+breakpoint	A marker that pauses a program at a chosen line while debugging.
+bug	A defect in software that causes incorrect or unexpected behaviour.
+stack trace	A report of the active function calls at the moment an error occurred.
+logging	Recording events from a running program to help understand and diagnose it.
+refactoring	Restructuring code without changing what it does, to make it clearer or easier to maintain.
+technical debt	The future cost of rework caused by choosing a quick solution now over a better one.
+code review	Examination of code by other developers before it is merged.
+unit test	An automated test of one small piece of code in isolation.
+integration test	A test that checks that several components work together.
+end-to-end test	A test that exercises a whole application from the user's point of view.
+test-driven development	Writing a failing test first, then the code to make it pass.
+mock	A stand-in object that imitates a real dependency during testing.
+regression	A bug where something that used to work stops working after a change.
+benchmark	A measurement of how fast or efficiently code runs.
+profiler	A tool that measures where a program spends time or memory.
+optimization	Changing code to make it faster or use fewer resources.
+big O notation	A way to describe how an algorithm's running time or memory grows with input size.
+time complexity	How the running time of an algorithm grows as the input grows.
+space complexity	How much memory an algorithm needs as the input grows.
+sorting	Arranging items in a defined order.
+binary search	Finding an item in sorted data by repeatedly halving the search range.
+dynamic programming	Solving a problem by breaking it into overlapping subproblems and storing their results.
+greedy algorithm	An algorithm that makes the best-looking choice at each step.
+divide and conquer	Solving a problem by splitting it into smaller parts, solving each, and combining the results.
+brute force	Trying every possibility until one works.
+heuristic	A practical rule of thumb that finds good answers quickly but without a guarantee of the best.
+version control	A system that records changes to files over time so earlier versions can be recovered.
+Git	A distributed version control system created by Linus Torvalds.
+repository	A store for a project's files and their complete change history.
+commit	A saved snapshot of changes in version control.
+branch	A separate line of development in version control.
+merge	Combining changes from one branch into another.
+merge conflict	A clash between changes to the same part of a file that must be resolved by hand.
+pull request	A proposal to merge changes into a branch, opened for review and discussion.
+fork	A personal copy of a repository, or a split of a project into a separate line.
+clone	To copy a repository to your own machine.
+rebase	To move or replay commits onto a different base commit.
+CI/CD	Continuous integration and continuous delivery: automatically building, testing and releasing software with each change.
+continuous integration	Merging and automatically testing code changes frequently.
+pipeline	A series of automated steps, such as build, test and deploy.
+build	The process of turning source code into a runnable program; also, the result of it.
+deployment	Releasing software to an environment where it runs.
+release	A version of software made available to users.
+semantic versioning	A versioning scheme of MAJOR.MINOR.PATCH numbers that signal the kind of change.
+dependency	Code that a project needs in order to work, usually supplied by another package.
+package manager	A tool that installs and updates software libraries and their dependencies.
+library	A collection of reusable code that a program calls.
+framework	A structure of reusable code that dictates the overall shape of an application and calls your code.
+module	A self-contained unit of code that can be imported and reused.
+package	A distributable bundle of code, often with metadata and dependencies.
+open source	Software whose source code is published under a licence that allows others to use, study and change it.
+licence	Terms that state how software may be used, modified and shared.
+boilerplate	Standard, repetitive code that must be written in many places with little change.
+syntactic sugar	Syntax that makes code easier to write or read but adds no new capability.
+idiom	A common, preferred way of expressing something in a particular language.
+design pattern	A reusable solution to a commonly occurring problem in software design.
+singleton	A pattern that ensures a class has only one instance.
+factory	A pattern that creates objects without exposing the exact class being built.
+observer	A pattern in which objects subscribe to be notified of changes in another object.
+dependency injection	Supplying an object's dependencies from outside rather than creating them inside.
+MVC	Model-view-controller: a pattern that separates data, presentation and input handling.
+microservices	An architecture that builds an application from small, independently deployable services.
+monolith	An application built and deployed as a single unit.
+serverless	A model in which a provider runs your code on demand, without you managing servers.
+scalability	The ability of a system to handle growing load.
+latency	The delay between a request and its response.
+throughput	The amount of work completed in a given time.
+bandwidth	The maximum rate at which data can be transferred.
+cache	A fast store of recently or frequently used data kept to avoid slower repeated work.
+load balancer	A system that spreads incoming traffic across several servers.
+CDN	Content delivery network: servers around the world that deliver content from a location near the user.
+proxy	A server that sits between a client and another server and forwards requests.
+reverse proxy	A server in front of other servers that receives requests on their behalf.
+firewall	A system that allows or blocks network traffic according to rules.
+server	A computer or program that provides services to other computers or programs.
+client	A computer or program that requests services from a server.
+host	A computer connected to a network; also, to provide a service or site on one.
+cloud computing	Using remote servers on the internet, rather than local ones, to store data and run software.
+container	A lightweight, isolated package of an application with everything it needs to run.
+Docker	A platform for building and running software in containers.
+Kubernetes	An open-source system for deploying, scaling and managing containers.
+virtualization	Running multiple isolated virtual systems on one physical machine.
+hypervisor	Software that creates and runs virtual machines.
+infrastructure as code	Managing servers and networks through version-controlled definition files rather than manual setup.
+DevOps	A set of practices that joins software development and IT operations to deliver faster and more reliably.
+observability	The ability to understand a system's internal state from the data it emits, such as logs, metrics and traces.
+uptime	The time a system has been available and working.
+failover	Automatically switching to a backup system when the main one fails.
+redundancy	Duplicating components so the system continues if one fails.
+backup	A copy of data kept so it can be restored after loss.
+database	An organised collection of data stored and accessed electronically.
+SQL	Structured Query Language: the standard language for querying and managing relational databases.
+NoSQL	A broad family of databases that do not use the traditional relational table model.
+relational database	A database that stores data in tables related by keys.
+table	A set of rows and columns in a relational database.
+primary key	A column or set of columns that uniquely identifies each row in a table.
+foreign key	A column that refers to the primary key of another table.
+index	A data structure that speeds up lookups in a database table.
+query	A request for data or an operation sent to a database.
+join	A database operation that combines rows from two tables based on a related column.
+transaction	A group of database operations that either all succeed or all fail.
+ACID	Atomicity, consistency, isolation and durability: the properties that make database transactions reliable.
+schema	The structure that defines a database's tables, fields and relationships.
+migration	A scripted change to a database schema or a move of data between systems.
+normalization	Organising database tables to reduce duplication.
+ORM	Object-relational mapper: a library that lets code work with database rows as objects.
+CRUD	Create, read, update and delete: the four basic data operations.
+SQL injection	An attack that inserts malicious SQL through user input.
+key-value store	A database that stores values looked up by a unique key.
+data warehouse	A large store of data gathered from many sources and organised for analysis.
+big data	Data sets so large or complex that ordinary tools struggle to process them.
+ETL	Extract, transform, load: moving data from sources into a destination after reshaping it.
+JSON	JavaScript Object Notation: a lightweight text format for structured data.
+XML	Extensible Markup Language: a text format that marks up data with nested tags.
+YAML	A human-friendly data format that uses indentation, common for configuration files.
+CSV	Comma-separated values: a plain-text format for tabular data.
+Markdown	A lightweight markup language that formats text using simple punctuation.
+HTML	HyperText Markup Language: the standard language for structuring web pages.
+CSS	Cascading Style Sheets: the language that controls the look of web pages.
+JavaScript	A programming language that runs in web browsers and, through Node.js, on servers.
+TypeScript	A language that adds static types to JavaScript and compiles to it.
+Python	A high-level, general-purpose programming language known for readable syntax.
+Java	A widely used object-oriented programming language that runs on the Java virtual machine.
+C	A low-level, general-purpose programming language that gives direct control over memory.
+C++	An extension of C with classes, templates and other features, used where performance matters.
+C#	A modern object-oriented language developed by Microsoft for the .NET platform.
+Rust	A systems programming language focused on memory safety without garbage collection.
+Go	A compiled language from Google designed for simplicity and concurrency.
+PHP	A scripting language widely used for server-side web development.
+Ruby	A dynamic, object-oriented language known for developer-friendly syntax.
+Swift	Apple's language for building apps for its platforms.
+Kotlin	A modern language for the Java virtual machine, widely used for Android apps.
+SQLite	A small, self-contained SQL database engine stored in a single file.
+MariaDB	An open-source relational database that began as a fork of MySQL.
+MySQL	A popular open-source relational database management system.
+PostgreSQL	An advanced open-source relational database.
+Node.js	A runtime that lets JavaScript run outside the browser, on a server.
+React	A JavaScript library for building user interfaces from components.
+DOM	Document Object Model: the browser's tree representation of a web page that scripts can read and change.
+component	A self-contained, reusable piece of a user interface or system.
+front end	The part of an application that users see and interact with.
+back end	The part of an application that runs on the server and handles data and logic.
+full stack	Covering both the front end and the back end of an application.
+responsive design	Web design that adapts its layout to the size of the screen.
+accessibility	Designing software so that people with disabilities can use it.
+progressive web app	A web app that can be installed and work offline, like a native app.
+WebAssembly	A compact binary format that lets code written in other languages run in the browser at near-native speed.
+HTTP	HyperText Transfer Protocol: the protocol browsers and servers use to exchange web content.
+HTTPS	HTTP carried over an encrypted TLS connection.
+REST	Representational State Transfer: an architectural style for web APIs built on standard HTTP operations.
+GraphQL	A query language for APIs that lets clients request exactly the fields they need.
+endpoint	A specific URL at which an API can be accessed.
+request	A message sent by a client asking a server for something.
+response	The message a server sends back after a request.
+status code	A number in an HTTP response that tells whether the request succeeded or failed.
+cookie	A small piece of data a website stores in your browser.
+session	A period of related interactions between a user and a system, usually tracked by an identifier.
+webhook	An HTTP callback: a request sent automatically by one system to another when an event occurs.
+WebSocket	A protocol that keeps a connection open for two-way, real-time communication.
+URL	Uniform Resource Locator: the address of a resource on the internet.
+DNS	Domain Name System: the service that translates domain names into IP addresses.
+IP address	A numeric label that identifies a device on a network.
+TCP	Transmission Control Protocol: a reliable, ordered way of delivering data across a network.
+UDP	User Datagram Protocol: a fast, connectionless way of sending data without delivery guarantees.
+router	A device that forwards data between networks.
+packet	A small unit of data sent across a network.
+VPN	Virtual private network: an encrypted connection across a public network.
+SSH	Secure Shell: a protocol for securely logging in to and controlling remote machines.
+TLS	Transport Layer Security: the protocol that encrypts connections on the internet.
+encryption	Scrambling data so that only someone with the key can read it.
+decryption	Turning encrypted data back into readable form.
+public key cryptography	Encryption that uses a public key to encrypt and a matching private key to decrypt.
+digital signature	A cryptographic proof that a message came from a particular sender and was not altered.
+authentication	Verifying who a user or system is.
+authorization	Deciding what an authenticated user is allowed to do.
+OAuth	An open standard that lets an app act on a user's behalf without learning their password.
+token	A piece of data that proves identity or permission, such as an access token.
+password hash	A one-way scrambled form of a password, stored instead of the password itself.
+salt	Random data added to a password before hashing to defend against precomputed attacks.
+two-factor authentication	Requiring two different kinds of proof of identity to sign in.
+vulnerability	A weakness in software that could be exploited.
+exploit	Code or a method that takes advantage of a vulnerability.
+malware	Software designed to harm or take control of a system.
+phishing	Tricking people into revealing sensitive information by posing as a trustworthy source.
+cross-site scripting	An attack that injects malicious scripts into pages viewed by other users.
+zero-day	A vulnerability that is unknown to its vendor and has no fix yet.
+sandbox	An isolated environment where code can run without affecting the rest of the system.
+least privilege	The principle of giving a user or program only the access it needs.
+operating system	The software that manages a computer's hardware and runs other programs.
+kernel	The core of an operating system that controls hardware and processes.
+driver	Software that lets the operating system communicate with a hardware device.
+firmware	Software stored in a hardware device that controls its basic operation.
+BIOS	Basic Input/Output System: firmware that starts a computer and loads the operating system.
+shell	A program that lets you control the operating system by typing commands.
+terminal	A text-based window for entering commands.
+script	A short program, often interpreted, that automates a task.
+daemon	A background program that runs without direct user interaction.
+cron	A Unix scheduler that runs commands at set times.
+filesystem	The way an operating system organises and stores files on a disk.
+environment variable	A named value in the operating system environment that programs can read.
+stdin	The standard input stream that a program reads from.
+stdout	The standard output stream that a program writes to.
+pipe	A connection that sends the output of one command to the input of another.
+open-source hardware	Hardware whose design is published so others can study, change and build it.
+CPU	Central processing unit: the main chip that executes program instructions.
+GPU	Graphics processing unit: a chip with many cores suited to parallel work such as graphics and machine learning.
+TPU	Tensor processing unit: a chip designed for machine learning calculations.
+RAM	Random access memory: fast, temporary memory a computer uses for running programs.
+SSD	Solid-state drive: storage that uses flash memory with no moving parts.
+register	A tiny, very fast storage location inside a processor.
+instruction set	The set of operations a processor can perform.
+clock speed	How many cycles per second a processor performs.
+core	An independent processing unit within a CPU.
+bit	The smallest unit of data, with a value of 0 or 1.
+byte	A unit of eight bits.
+binary	A number system that uses only 0 and 1.
+hexadecimal	A base-16 number system that uses the digits 0-9 and letters A-F.
+Unicode	A universal standard that assigns a number to every character in the world's writing systems.
+UTF-8	A common way of encoding Unicode characters in one to four bytes.
+ASCII	An early character encoding that maps 128 characters to numbers.
+endianness	The order in which a multi-byte value's bytes are stored in memory.
+bitwise operation	An operation that works directly on the individual bits of a value.
+artificial intelligence	The field of building systems that perform tasks normally needing human intelligence.
+AI	Artificial intelligence: computer systems that perform tasks associated with human intelligence, such as understanding language or recognising images.
+machine learning	A branch of AI in which systems learn patterns from data instead of following hand-written rules.
+deep learning	Machine learning that uses neural networks with many layers.
+neural network	A model made of connected layers of simple units whose connection strengths are learned from data.
+neuron	A single unit in a neural network that combines its inputs and passes on a result.
+layer	A group of neurons in a neural network that processes data at one stage.
+weights	The learned numbers in a model that determine how strongly inputs influence outputs.
+bias	A learned offset in a neural network unit; also, systematic unfairness in a model's results.
+activation function	A function that decides how strongly a neuron fires, adding non-linearity to a network.
+loss function	A measure of how wrong a model's predictions are, which training tries to reduce.
+gradient descent	An optimisation method that repeatedly adjusts weights in the direction that reduces the loss.
+backpropagation	The method of working out how each weight contributed to the error so it can be adjusted.
+epoch	One full pass through the training data.
+batch	A group of training examples processed together.
+learning rate	A setting that controls how large each weight update is during training.
+hyperparameter	A setting chosen before training, such as the learning rate, rather than learned from data.
+training	Adjusting a model's parameters so it performs well on examples.
+inference	Using a trained model to make predictions on new input.
+fine-tuning	Further training a pretrained model on a smaller, specific data set.
+pretraining	Initial large-scale training of a model before it is adapted to specific tasks.
+transfer learning	Reusing knowledge a model learned on one task to help with another.
+dataset	A collection of data used to train, validate or test a model.
+training data	The examples a model learns from.
+validation set	Held-out data used to tune a model during development.
+test set	Held-out data used to measure a finished model's performance.
+overfitting	When a model learns its training data too closely and performs poorly on new data.
+underfitting	When a model is too simple to capture the pattern in the data.
+regularization	Techniques that discourage a model from becoming overly complex, to reduce overfitting.
+dropout	A regularization method that randomly switches off neurons during training.
+feature	An individual measurable property used as input to a model.
+label	The correct answer attached to a training example.
+supervised learning	Learning from examples that have correct answers attached.
+unsupervised learning	Finding structure in data that has no labels.
+reinforcement learning	Learning by trial and error to maximise rewards from an environment.
+RLHF	Reinforcement learning from human feedback: tuning a model using human judgements of its outputs.
+classification	Predicting which category an input belongs to.
+regression	Predicting a continuous numeric value.
+clustering	Grouping similar items together without predefined labels.
+decision tree	A model that makes predictions by following a series of yes/no questions.
+random forest	An ensemble of many decision trees whose predictions are combined.
+support vector machine	A classifier that finds the boundary that best separates classes.
+k-means	A clustering algorithm that groups data into k clusters around centre points.
+linear regression	A model that fits a straight-line relationship between inputs and a numeric output.
+logistic regression	A model that predicts the probability of a category from inputs.
+naive Bayes	A simple probabilistic classifier that assumes features are independent.
+ensemble	A combination of several models whose results are merged for better accuracy.
+precision	The share of a model's positive predictions that are correct.
+recall	The share of actual positives that a model finds.
+accuracy	The share of a model's predictions that are correct.
+confusion matrix	A table that compares predicted classes with actual classes.
+convolutional neural network	A network that uses sliding filters, well suited to images.
+recurrent neural network	A network with loops that carries information from one step of a sequence to the next.
+LSTM	Long short-term memory: a recurrent network design that can remember information over long sequences.
+transformer	A neural network architecture that uses attention to relate all parts of its input, the basis of modern language models.
+attention	A mechanism that lets a model weigh which parts of its input matter most for each output.
+self-attention	Attention in which a sequence relates each of its own elements to the others.
+encoder	A model component that turns input into an internal representation.
+decoder	A model component that turns an internal representation into output.
+autoencoder	A network trained to compress data and reconstruct it.
+GAN	Generative adversarial network: two networks, a generator and a discriminator, trained against each other.
+diffusion model	A generative model that creates data by gradually removing noise.
+generative AI	AI that creates new content such as text, images, audio or code.
+large language model	A neural network trained on vast amounts of text to predict and generate language.
+LLM	Large language model: an AI model trained on huge amounts of text that can understand and generate language.
+GPT	Generative pre-trained transformer: a family of transformer language models that generate text.
+prompt	The input text or instructions given to a language model.
+prompt engineering	Crafting prompts to get better results from a model.
+system prompt	Instructions that set a model's role and rules before the user's conversation.
+context window	The maximum amount of text a language model can consider at once.
+hallucination	When a model produces confident but false or invented information.
+temperature	A setting that controls how random a model's output is.
+top-p	A sampling setting that limits choices to the smallest set of likely tokens whose probabilities add to p.
+sampling	Choosing the next token from a model's predicted probabilities.
+embedding	A list of numbers that represents the meaning of text, images or other data so similar items sit close together.
+vector database	A database built to store embeddings and find the most similar ones quickly.
+semantic search	Searching by meaning rather than by exact words.
+RAG	Retrieval-augmented generation: giving a model relevant retrieved documents to ground its answers.
+agent	An AI system that plans, uses tools and takes actions toward a goal.
+tool use	A model calling external functions or services to get information or act.
+function calling	A feature that lets a model request that a developer-defined function be run with structured arguments.
+chain of thought	Step-by-step reasoning written out by a model before its final answer.
+zero-shot	Doing a task from instructions alone, with no examples.
+few-shot	Doing a task after being shown a few examples in the prompt.
+tokenization	Splitting text into tokens for a model to process.
+natural language processing	The field of getting computers to understand and generate human language.
+NLP	Natural language processing: computing that works with human language.
+computer vision	The field of getting computers to understand images and video.
+speech recognition	Converting spoken audio into text.
+sentiment analysis	Determining whether text expresses a positive, negative or neutral attitude.
+named entity recognition	Finding and labelling names of people, places and organisations in text.
+OCR	Optical character recognition: converting images of text into machine-readable text.
+quantization	Reducing the numeric precision of a model's weights to make it smaller and faster.
+distillation	Training a small model to imitate a larger one.
+LoRA	Low-rank adaptation: a method of fine-tuning a model by training only a small number of added weights.
+parameter count	The number of learned weights in a model, often used as a measure of its size.
+GGUF	A file format for storing quantized language models for local running.
+ONNX	Open Neural Network Exchange: a standard format for moving models between tools.
+PyTorch	An open-source deep learning framework, widely used in research.
+TensorFlow	An open-source machine learning platform from Google.
+CUDA	NVIDIA's platform for running general computation on its GPUs.
+Jupyter	An interactive notebook environment that mixes code, results and notes.
+NumPy	A Python library for fast numerical arrays.
+pandas	A Python library for working with tabular data.
+API key	A secret string that identifies and authorises an application calling an API.
+rate limit	A cap on how many requests a client may make in a given time.
+SaaS	Software as a service: software delivered over the internet by subscription.
+open weights	A model whose trained parameters are published so anyone can run or adapt it.
+alignment	Making an AI system's behaviour match human intentions and values.
+guardrail	A rule or filter that keeps an AI system within safe limits.
+jailbreak	A prompt designed to make a model ignore its safety rules.
+Turing test	A test of whether a machine's conversation can be told apart from a human's.
+AGI	Artificial general intelligence: a hypothetical AI able to learn and do any intellectual task a human can.
+singularity	A hypothetical point at which technological growth becomes uncontrollable and irreversible.
+knowledge graph	A network of entities and the relationships between them.
+ontology	A formal description of concepts and their relationships within a domain.
+expert system	A program that uses encoded expert rules to make decisions.
+search engine	A system that finds and ranks documents matching a query.
+web crawler	A program that automatically browses the web to collect pages.
+scraping	Automatically extracting data from web pages.
+emulator	Software that imitates one system so programs for it can run on another.
+ROM	Read-only memory; also, a file image copied from a game cartridge or chip.
+sprite	A two-dimensional image or animation used as a movable object in a game.
+shader	A small program that runs on a GPU to control how graphics are drawn.
+render	To generate an image from a model or scene description.
+frame rate	How many images are shown per second.
+game engine	Software that provides the core systems for building games, such as graphics, physics and input.
+open world	A game design with a large, freely explorable environment.

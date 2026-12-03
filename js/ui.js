@@ -47,6 +47,7 @@
     recent: store.get('recent', []),
     lists: store.get('lists', { Saved: [] }),
     browse: { l: 'A', t: 'all', p: 0 },
+    ref: { cat: 'chat', letter: '', group: -1, q: '', text: '', sel: null },
     find: { mode: 'pattern', q: '', min: '', max: '', common: true, list: '' },
     depth: 0, maxDepth: 0, closed: {}
   };
@@ -204,7 +205,7 @@
       return live ? h('button', { class: 'chip' + (w === cur ? ' cur' : ''), type: 'button', 'data-w': w, text: w })
         : h('span', { class: 'chip off', title: 'No dictionary entry', text: w });
     }));
-  }  function setView(node) { $('#view').replaceChildren(node); }
+  }  function setView(node) { setSub(null); $('#view').replaceChildren(node); }
 
   // ---------------------------------------------------------------- entry page
   function splitSenses(text) {
@@ -489,12 +490,24 @@
     items.push('-', { label: 'New list…', run: () => { const n = (prompt('Name for the new list') || '').trim(); if (n) { S.lists[n] = S.lists[n] || []; saveLists(); addManyMenu(anchor, words); } } });
     openMenu(anchor, items);
   }
-  // ---------------------------------------------------------------- browse A-Z
-  const BROWSE_TYPES = [['all', 'All'], ['word', 'Single words'], ['compound', 'Compound (hyphenated)'], ['phrase', 'Phrases']];
+  // ---------------------------------------------------------------- sub-bar (mini ribbon under the ribbon)
+  function setSub(node) {
+    const sb = $('#subbar');
+    if (!node) { sb.classList.add('off'); sb.replaceChildren(); return; }
+    sb.classList.remove('off'); sb.replaceChildren(node);
+  }
+  const LETTERS = ['0-9'].concat('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), ['#']);
   const bucketOf = w => {
     const c = w.charAt(0).normalize('NFD').charAt(0).toUpperCase();
     return /[A-Z]/.test(c) ? c : /[0-9]/.test(c) ? '0-9' : '#';
   };
+  function letterGroup(label, counts, current, pick) {
+    return h('div', { class: 'sg', role: 'group', 'aria-label': label }, h('span', { class: 'sl', text: label }),
+      LETTERS.map(l => h('button', { type: 'button', 'aria-pressed': String(current === l), disabled: counts[l] || current === l ? false : true, title: l + ': ' + (counts[l] || 0).toLocaleString(), text: l, onclick: () => pick(l) })));
+  }
+
+  // ---------------------------------------------------------------- browse A-Z
+  const BROWSE_TYPES = [['all', 'All'], ['word', 'Single words'], ['compound', 'Compound (hyphenated)'], ['phrase', 'Phrases']];
   const typeOf = w => w.indexOf(' ') >= 0 ? 'phrase' : w.indexOf('-') >= 0 ? 'compound' : 'word';
   let browseIdx = null;
   function browseIndex() {
@@ -510,28 +523,158 @@
   function showBrowse() {
     S.view = 'browse';
     const B = S.browse, ix = browseIndex(), PAGE = 500;
-    const letters = ['0-9'].concat('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), ['#']);
     const cell = ix[B.l] || { all: [], word: [], compound: [], phrase: [] };
     const list = cell[B.t], pages = Math.max(1, Math.ceil(list.length / PAGE));
     B.p = Math.min(Math.max(0, B.p), pages - 1);
     const slice = list.slice(B.p * PAGE, B.p * PAGE + PAGE);
     const tot = t => Object.keys(ix).reduce((a, k) => a + ix[k][t].length, 0);
-    const bar = h('div', { class: 'modes az', role: 'group', 'aria-label': 'Letter' }, letters.map(l => {
-      const n = ix[l] ? ix[l][B.t].length : 0;
-      return h('button', { type: 'button', 'aria-pressed': String(B.l === l), disabled: n ? false : true, title: l + ': ' + n.toLocaleString() + ' entries', text: l, onclick: () => { B.l = l; B.p = 0; showBrowse(); } });
-    }));
-    const types = h('div', { class: 'modes' }, BROWSE_TYPES.map(([k, label]) => h('button', { type: 'button', 'aria-pressed': String(B.t === k), text: label + ' (' + tot(k).toLocaleString() + ')', onclick: () => { B.t = k; B.p = 0; showBrowse(); } })));
+    const counts = {}; LETTERS.forEach(l => { counts[l] = ix[l] ? ix[l][B.t].length : 0; });
+    const types = h('div', { class: 'sg', role: 'group', 'aria-label': 'Entry type' }, h('span', { class: 'sl', text: 'Show' }),
+      BROWSE_TYPES.map(([k, label]) => h('button', { type: 'button', 'aria-pressed': String(B.t === k), text: label + ' (' + tot(k).toLocaleString() + ')', onclick: () => { B.t = k; B.p = 0; showBrowse(); } })));
     const pager = () => pages > 1 ? h('div', { class: 'count' },
-      h('button', { class: 'chip', type: 'button', text: '◀ Previous', disabled: B.p === 0, onclick: () => { B.p--; showBrowse(); } }), ' page ' + (B.p + 1) + ' of ' + pages + ' ',
-      h('button', { class: 'chip', type: 'button', text: 'Next ▶', disabled: B.p >= pages - 1, onclick: () => { B.p++; showBrowse(); } })) : null;
+      h('button', { class: 'chip', type: 'button', text: '\u25c0 Previous', disabled: B.p === 0, onclick: () => { B.p--; showBrowse(); } }), ' page ' + (B.p + 1) + ' of ' + pages + ' ',
+      h('button', { class: 'chip', type: 'button', text: 'Next \u25b6', disabled: B.p >= pages - 1, onclick: () => { B.p++; showBrowse(); } })) : null;
     setView(h('article', { class: 'page paper' }, h('h1', { text: 'Browse A\u2013Z' }),
-      h('p', { class: 'note', text: 'Every entry in the library: single words, hyphenated compounds and multi-word phrases. 0\u20139 holds entries starting with a digit; # holds symbols and other characters.' }),
-      types, bar,
+      h('p', { class: 'note', text: 'Every entry in the library: single words, hyphenated compounds and multi-word phrases. 0\u20139 holds entries starting with a digit; # holds symbols and other characters. Pick a letter in the bar above.' }),
       h('div', { class: 'count' }, list.length.toLocaleString() + ' entries under ' + B.l + ' \u00b7 ' + BROWSE_TYPES.find(x => x[0] === B.t)[1].toLowerCase(),
         slice.length ? [' \u00b7 ', h('button', { class: 'chip', type: 'button', text: 'Copy page', onclick: () => copyText(slice.join('\n'), 'Words copied') }), ' ', h('button', { class: 'chip', type: 'button', 'data-menu': '1', text: 'Add page to list \u25be', onclick: ev => addManyMenu(ev.currentTarget, slice) })] : null),
       pager(), slice.length ? h('div', { class: 'results' }, slice.map(w => h('button', { class: 'chip', type: 'button', 'data-w': w }, w, dots(LC.flagsOf(w))))) : h('p', { class: 'empty', text: 'Nothing here.' }), pager()));
+    setSub(h('div', { style: 'display:contents' }, types, letterGroup('Letter', counts, B.l, l => { B.l = l; B.p = 0; showBrowse(); })));
     $('#rightTitle').textContent = 'Thesaurus';
     syncRibbon(); updateStatus();
+  }
+
+  // ---------------------------------------------------------------- reference material (kept apart from the dictionary)
+  let REF = null;
+  LC.ref = o => { REF = o; };
+  const REF_CATS = [['chat', 'Chat & texting'], ['slang', 'Slang'], ['email', 'Email & work'], ['social', 'Social media'], ['gaming', 'Gaming'], ['emoticon', 'Emoticons'], ['emoji', 'Emoji'], ['tech', 'Computing & AI']];
+  const REF_BLURB = {
+    chat: 'Abbreviations and short forms used in texts and chats.', slang: 'Slang and internet language.', email: 'Phrases, jargon and abbreviations common in email and at work.',
+    social: 'Terms used on social networks.', gaming: 'Terms used by gamers.', emoticon: 'Text-only faces and symbols made from keyboard characters.',
+    emoji: 'Every standard emoji with its official name, plus notes on how people actually use the popular ones.', tech: 'Words used in computer science, programming, development and AI.'
+  };
+  function loadRef() {
+    if (REF) return Promise.resolve();
+    return new Promise((res, rej) => {
+      const s = document.createElement('script'); s.charset = 'utf-8'; s.src = 'ref/ref.js?v=' + (window.LC_V || '1');
+      s.onload = () => res(); s.onerror = () => rej(new Error('ref/ref.js missing'));
+      document.head.append(s);
+    });
+  }
+  function refRows(cat) {
+    if (cat === 'tech') return REF.tech;
+    return REF.chat[cat] || [];
+  }
+  let refMap = null;
+  function refLookup() {
+    if (refMap) return refMap;
+    const m = { exact: new Map(), lower: new Map(), emoji: new Map(), maxWords: 1 };
+    ['emoticon', 'chat', 'slang', 'social', 'gaming', 'email'].forEach(cat => (REF.chat[cat] || []).forEach(([t, d]) => {
+      if (!m.exact.has(t)) m.exact.set(t, d);
+      const lo = t.toLowerCase();
+      if (cat !== 'emoticon' && !m.lower.has(lo)) m.lower.set(lo, d);
+      m.maxWords = Math.max(m.maxWords, lo.split(' ').length);
+    }));
+    REF.emoji.items.forEach(([e, name, g, note]) => m.emoji.set(e.replace(/\ufe0f/g, ''), note ? name + ' \u2014 ' + note : name));
+    return (refMap = m);
+  }
+  function explainText(text) {
+    const m = refLookup(), out = h('div', { class: 'out' }), found = [];
+    const toks = text.split(/(\s+)/);
+    const stripP = w => w.replace(/^[("'\u201c\u2018]+|[.,;:!?)"'\u201d\u2019]+$/g, '');
+    const piece = (tok, mean) => { found.push([tok, mean]); out.append(h('span', { class: 'rf', title: mean }, tok), h('span', { class: 'rm', text: '[' + mean.replace(/\.$/, '') + ']' })); };
+    for (let i = 0; i < toks.length; i++) {
+      const t = toks[i];
+      if (!t) continue;
+      if (/^\s+$/.test(t)) { out.append(t); continue; }
+      let done = false;
+      for (let n = Math.min(m.maxWords, 4); n >= 2 && !done; n--) {
+        const parts = []; let j = i;
+        while (j < toks.length && parts.length < n) { if (!/^\s+$/.test(toks[j])) parts.push(toks[j]); j++; }
+        if (parts.length < n) continue;
+        const phrase = stripP(parts.join(' ').toLowerCase());
+        if (m.lower.has(phrase)) { piece(parts.join(' '), m.lower.get(phrase)); i = j - 1; done = true; }
+      }
+      if (done) continue;
+      const bare = stripP(t);
+      const whole = m.exact.get(t);
+      if (whole) { piece(t, whole); continue; }
+      const hit = m.exact.get(bare) || m.lower.get(bare.toLowerCase());
+      if (hit) { const at = t.indexOf(bare); out.append(t.slice(0, at)); piece(bare, hit); out.append(t.slice(at + bare.length)); continue; }
+      let handled = false;
+      if (/[^\x00-\u2fff]|[\u2600-\u27bf]/.test(t)) {
+        const segs = typeof Intl !== 'undefined' && Intl.Segmenter ? Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(t), s => s.segment) : Array.from(t);
+        segs.forEach(g => { const k = g.replace(/\ufe0f/g, ''); if (m.emoji.has(k)) { piece(g, m.emoji.get(k)); handled = true; } else out.append(g); });
+        if (handled) continue;
+        continue;
+      }
+      out.append(t);
+    }
+    return { out, found };
+  }
+  function showRef() {
+    S.view = 'ref';
+    const R = S.ref;
+    const draw = () => {
+      const cat = R.cat, isEmoji = cat === 'emoji';
+      const q = R.q.trim().toLowerCase();
+      let rows = isEmoji ? REF.emoji.items : refRows(cat);
+      const g = REF.emoji.groups;
+      const counts = {};
+      let base = rows;
+      if (q) base = isEmoji ? rows.filter(r => r[1].toLowerCase().includes(q) || (r[3] && r[3].toLowerCase().includes(q)) || r[0] === R.q.trim()) : rows.filter(r => r[0].toLowerCase().includes(q) || r[1].toLowerCase().includes(q));
+      if (!isEmoji) base.forEach(r => { const b = bucketOf(r[0]); counts[b] = (counts[b] || 0) + 1; });
+      let list = base;
+      if (isEmoji) { if (R.group >= 0) list = base.filter(r => r[2] === R.group); }
+      else if (R.letter) list = base.filter(r => bucketOf(r[0]) === R.letter);
+      const wrap = h('div', null);
+      const title = REF_CATS.find(c => c[0] === cat)[1];
+      wrap.append(h('h1', { text: title }), h('p', { class: 'note', text: REF_BLURB[cat] + ' This is reference material, kept separate from the dictionary.' }));
+      if (R.sel && R.sel.cat === cat) {
+        const s = R.sel;
+        wrap.append(h('div', { class: 'rcard' }, s.emoji ? h('div', { class: 'big', text: s.term }) : null,
+          h('div', { style: 'flex:1' }, h('h3', { text: s.emoji ? s.name : s.term }), h('p', { text: s.meaning }), s.group ? h('p', { class: 'note', text: s.group }) : null),
+          h('button', { class: 'chip', type: 'button', text: 'Copy', onclick: () => copyText(s.term, 'Copied') })));
+      }
+      const info = (isEmoji ? (R.group >= 0 ? g[R.group] + ': ' : 'All groups: ') : (R.letter ? R.letter + ': ' : 'All: ')) + list.length.toLocaleString() + (list.length === 1 ? ' entry' : ' entries') + (q ? ' matching \u201c' + R.q.trim() + '\u201d' : '');
+      wrap.append(h('div', { class: 'count' }, info));
+      if (isEmoji) {
+        const CAP = 600, shown = list.slice(0, CAP);
+        wrap.append(h('div', { class: 'egrid' }, shown.map(r => h('button', { type: 'button', title: r[1], 'aria-label': r[1], 'aria-pressed': String(!!(R.sel && R.sel.term === r[0])), text: r[0], onclick: () => { R.sel = { cat, term: r[0], emoji: true, name: r[1], meaning: r[3] || 'Official name: ' + r[1] + '.', group: g[r[2]] }; draw(); } }))));
+        if (list.length > CAP) wrap.append(h('p', { class: 'empty', text: 'Showing the first ' + CAP + '. Choose a group or search to narrow it down.' }));
+      } else if (list.length) {
+        wrap.append(h('table', { class: 'rtable' }, h('tbody', null, list.map(r => h('tr', { class: R.sel && R.sel.cat === cat && R.sel.term === r[0] ? 'sel' : '', onclick: () => { R.sel = { cat, term: r[0], meaning: r[1] }; draw(); } }, h('td', { text: r[0] }), h('td', { text: r[1] }))))));
+      } else wrap.append(h('p', { class: 'empty', text: 'Nothing matches.' }));
+      // explain box
+      const ta = h('textarea', { placeholder: 'Paste or type a message here, for example: "idk tbh lol \ud83d\ude02 brb" \u2014 and see what each shorthand and emoji means.', 'aria-label': 'Text to explain' });
+      ta.value = R.text || '';
+      const res = h('div', null);
+      const go = () => { R.text = ta.value; res.replaceChildren(); if (!ta.value.trim()) return; const r = explainText(ta.value); res.append(r.out, h('p', { class: 'note', text: r.found.length ? r.found.length + ' item' + (r.found.length === 1 ? '' : 's') + ' explained.' : 'Nothing recognised in that text.' })); };
+      const trans = h('details', { class: 'rtrans', open: R.text ? true : false }, h('summary', { text: 'What does this message mean? Paste text to explain its shorthand and emoji' }), ta, h('div', { class: 'count' }, h('button', { class: 'chip', type: 'button', text: 'Explain', onclick: go }), ' ', h('button', { class: 'chip', type: 'button', text: 'Clear', onclick: () => { ta.value = ''; R.text = ''; res.replaceChildren(); } })), res);
+      wrap.prepend(trans);
+      setView(h('article', { class: 'page paper' }, wrap));
+      if (R.text) go();
+      // sub-bar
+      const catBtns = h('div', { class: 'sg', role: 'group', 'aria-label': 'Category' }, h('span', { class: 'sl', text: 'Category' }),
+        REF_CATS.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(cat === k), text: l, onclick: () => { R.cat = k; R.letter = ''; R.group = -1; showRef(); } })));
+      const search = h('input', { type: 'search', placeholder: 'Search this category\u2026', 'aria-label': 'Search reference', value: R.q });
+      search.addEventListener('input', () => { R.q = search.value; draw(); const s2 = $('#subbar input[type=search]'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } });
+      let sel2;
+      if (isEmoji) {
+        const allBtn = h('button', { type: 'button', 'aria-pressed': String(R.group < 0), text: 'All', onclick: () => { R.group = -1; draw(); } });
+        sel2 = h('div', { class: 'sg', role: 'group', 'aria-label': 'Emoji group' }, h('span', { class: 'sl', text: 'Group' }), allBtn, g.map((n, i) => h('button', { type: 'button', 'aria-pressed': String(R.group === i), text: n, onclick: () => { R.group = i; draw(); } })));
+      } else {
+        sel2 = h('div', { style: 'display:contents' }, letterGroup('Letter', counts, R.letter, l => { R.letter = R.letter === l ? '' : l; draw(); }));
+      }
+      setSub(h('div', { style: 'display:contents' }, catBtns, sel2, search));
+    };
+    draw();
+    $('#rightTitle').textContent = 'Thesaurus';
+    syncRibbon(); updateStatus();
+  }
+  async function openRef() {
+    try { await loadRef(); } catch (e) { setView(h('article', { class: 'page paper' }, h('h1', { text: 'Reference' }), h('p', { class: 'empty', text: 'The reference data (ref/ref.js) was not found. Run build/build_ref.py.' }))); return; }
+    showRef();
   }
   let builtKey = 'ox3';
   function showBuiltIn(key, band) {
@@ -687,12 +830,12 @@
       ['Data', [{ act: 'dataView', icon: '🗄', label: 'Data source', tip: 'Built-in files or a server database' }, { act: 'about', icon: 'ℹ', label: 'Sources & licences' }]]
     ]
   };
-  const TABS = [['home', 'Home'], ['dictionary', 'Dictionary'], ['thesaurus', 'Thesaurus'], ['browse', 'Browse A\u2013Z'], ['find', 'Find words'], ['lists', 'Word lists'], ['view', 'View'], ['data', 'Data']];
+  const TABS = [['home', 'Home'], ['dictionary', 'Dictionary'], ['thesaurus', 'Thesaurus'], ['browse', 'Browse A\u2013Z'], ['reference', 'Reference'], ['find', 'Find words'], ['lists', 'Word lists'], ['view', 'View'], ['data', 'Data']];
   function noWord() { return !S.word; }
 
   function buildRibbon() {
     const tabs = $('#tabs'); tabs.replaceChildren();
-    TABS.forEach(([k, label]) => tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(S.set.tab === k), text: label, onclick: () => { setTab(k); if (k === 'browse' && S.view !== 'browse') showBrowse(); if (k === 'find' && S.view !== 'find') showFind(false); if (k === 'lists' && S.view !== 'lists') showBuiltIn(builtKey); } })));
+    TABS.forEach(([k, label]) => tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(S.set.tab === k), text: label, onclick: () => { setTab(k); if (k === 'browse' && S.view !== 'browse') showBrowse(); if (k === 'reference' && S.view !== 'ref') openRef(); if (k === 'find' && S.view !== 'find') showFind(false); if (k === 'lists' && S.view !== 'lists') showBuiltIn(builtKey); } })));
     const rp = h('div', { class: 'rp', role: 'tabpanel' });
     (RIBBON[S.set.tab] || []).forEach(([name, items]) => {
       const body = h('div', { class: 'grp-body' });

@@ -16,6 +16,8 @@ PHP needs `pdo_sqlite`.
 
 ## MariaDB / MySQL (QNAP, Proxmox, container)
 
+On a QNAP, the MariaDB 10 package listens on **port 3307** (not 3306) and on the socket `/var/run/mariadb10.sock`. Use `host=127.0.0.1;port=3307` in `librarycraft.server.php`, or `unix_socket=/var/run/mariadb10.sock`.
+
 1. Create the schema and load the data. From `data/sql/`:
    - Linux/QNAP: `./import.sh -h DB_HOST -u root -p`
    - Windows: `./import.ps1`

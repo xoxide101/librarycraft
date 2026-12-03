@@ -1,0 +1,447 @@
+chat	lol	Laughing out loud. Often used just to soften a message or show it is friendly.
+chat	lmao	Laughing my a** off. A stronger lol.
+chat	rofl	Rolling on the floor laughing.
+chat	haha	Laughter in text.
+chat	brb	Be right back.
+chat	bbl	Be back later.
+chat	afk	Away from keyboard.
+chat	gtg	Got to go.
+chat	g2g	Got to go.
+chat	ttyl	Talk to you later.
+chat	ttfn	Ta-ta for now.
+chat	bye4now	Goodbye for now.
+chat	cya	See you (later).
+chat	l8r	Later.
+chat	idk	I don't know.
+chat	idc	I don't care.
+chat	idgaf	I don't give a f***. Strongly uncaring; rude in formal settings.
+chat	imo	In my opinion.
+chat	imho	In my humble (or honest) opinion.
+chat	tbh	To be honest.
+chat	tbf	To be fair.
+chat	ngl	Not gonna lie: introduces an honest or blunt remark.
+chat	fr	For real: agreement or emphasis. "fr fr" is stronger.
+chat	frfr	For real, for real: emphatic agreement.
+chat	rn	Right now.
+chat	atm	At the moment.
+chat	irl	In real life, as opposed to online.
+chat	iirc	If I remember (or recall) correctly.
+chat	afaik	As far as I know.
+chat	afaict	As far as I can tell.
+chat	imo	In my opinion.
+chat	iow	In other words.
+chat	btw	By the way.
+chat	fyi	For your information.
+chat	fwiw	For what it's worth: offering a view without pressing it.
+chat	ftw	For the win; also sometimes "f*** the world".
+chat	ftfy	Fixed that for you: a correction, often teasing.
+chat	tl;dr	Too long; didn't read. Also introduces a short summary.
+chat	tldr	Too long; didn't read. Also introduces a short summary.
+chat	smh	Shaking my head: disapproval or disbelief.
+chat	omg	Oh my God. Surprise, excitement or dismay.
+chat	omfg	A stronger omg.
+chat	wtf	What the f***? Shock, anger or confusion.
+chat	wth	What the heck? A milder wtf.
+chat	wtaf	What the actual f***?
+chat	ffs	For f***'s sake: exasperation.
+chat	ikr	I know, right? Agreement.
+chat	ikr?	I know, right? Agreement.
+chat	jk	Just kidding.
+chat	j/k	Just kidding.
+chat	np	No problem.
+chat	nvm	Never mind.
+chat	nm	Not much (as an answer to "what's up?"), or never mind.
+chat	wyd	What are you doing?
+chat	wbu	What about you?
+chat	hbu	How about you?
+chat	hmu	Hit me up: contact me.
+chat	hu	Hit up: contact.
+chat	ily	I love you.
+chat	ilu	I love you.
+chat	ilysm	I love you so much.
+chat	ily2	I love you too.
+chat	ty	Thank you.
+chat	tysm	Thank you so much.
+chat	thx	Thanks.
+chat	tyvm	Thank you very much.
+chat	yw	You're welcome.
+chat	pls	Please.
+chat	plz	Please.
+chat	sry	Sorry.
+chat	bc	Because.
+chat	cuz	Because.
+chat	b/c	Because.
+chat	w/	With.
+chat	w/o	Without.
+chat	wrt	With regard (or respect) to.
+chat	obv	Obviously.
+chat	prob	Probably.
+chat	probs	Probably.
+chat	def	Definitely.
+chat	defo	Definitely.
+chat	ofc	Of course.
+chat	oc	Of course.
+chat	ez	Easy.
+chat	gj	Good job.
+chat	gg	Good game: said after a match; also "that's it, it's over".
+chat	wp	Well played.
+chat	ggwp	Good game, well played.
+chat	gl	Good luck.
+chat	glhf	Good luck, have fun.
+chat	hf	Have fun.
+chat	nt	Nice try.
+chat	ty4	Thank you for.
+chat	bff	Best friends forever.
+chat	bf	Boyfriend.
+chat	gf	Girlfriend.
+chat	bae	Babe or "before anyone else": a term of endearment for a partner.
+chat	ily bb	I love you, baby.
+chat	dm	Direct message: a private message.
+chat	pm	Private message.
+chat	ping	A message to get someone's attention; also a network delay test.
+chat	op	Original poster: the person who started a thread.
+chat	ama	Ask me anything.
+chat	eli5	Explain like I'm five: please explain simply.
+chat	til	Today I learned.
+chat	ymmv	Your mileage may vary: results may differ for you.
+chat	tmi	Too much information.
+chat	tba	To be announced.
+chat	tbd	To be determined.
+chat	tbc	To be continued, or to be confirmed.
+chat	asap	As soon as possible.
+chat	eta	Estimated time of arrival.
+chat	rsvp	Please reply (from the French "répondez s'il vous plaît").
+chat	dob	Date of birth.
+chat	diy	Do it yourself.
+chat	faq	Frequently asked questions.
+chat	aka	Also known as.
+chat	nsfw	Not safe for work: content unsuitable for a workplace.
+chat	sfw	Safe for work.
+chat	nsfl	Not safe for life: extremely disturbing content.
+chat	spoiler	A reveal of a plot point; many chats hide these in spoiler tags.
+chat	ootd	Outfit of the day.
+chat	potd	Photo (or post) of the day.
+chat	tbt	Throwback Thursday: sharing an old photo.
+chat	ftl	For the loss.
+chat	rip	Rest in peace.
+chat	rt	Retweet or repost.
+chat	mt	Modified tweet or "my turn".
+chat	ikyk	If you know, you know: an in-joke.
+chat	iykyk	If you know, you know: an in-joke.
+chat	lmk	Let me know.
+chat	lmkwyt	Let me know what you think.
+chat	hth	Hope that helps.
+chat	ianal	I am not a lawyer: a disclaimer before legal-sounding comments.
+chat	iykwim	If you know what I mean.
+chat	ssdd	Same stuff, different day.
+chat	sos	Help: a distress call.
+chat	wfh	Working from home.
+chat	ooo	Out of office.
+chat	oot	Out of town.
+chat	eod	End of day.
+chat	eow	End of week.
+chat	cob	Close of business.
+chat	nrn	No reply necessary.
+chat	nnr	No need to reply.
+chat	nbd	No big deal.
+chat	nwt	New with tags.
+chat	ppl	People.
+chat	ur	Your or you're.
+chat	u	You.
+chat	r	Are.
+chat	k	Okay. A bare "k" can read as curt or annoyed.
+chat	kk	Okay, okay.
+chat	ok	Okay.
+chat	okie	Okay (cute).
+chat	yep	Yes.
+chat	yup	Yes.
+chat	nope	No.
+chat	nah	No.
+chat	yeah	Yes.
+chat	yass	Enthusiastic yes.
+chat	pov	Point of view: also used to introduce a skit.
+chat	ftw	For the win.
+chat	oml	Oh my life (or Lord).
+chat	omw	On my way.
+chat	otw	On the way.
+chat	ootb	Out of the box.
+chat	ttys	Talk to you soon.
+chat	ttyt	Talk to you tomorrow.
+chat	tyt	Take your time.
+chat	wdym	What do you mean?
+chat	wdyt	What do you think?
+chat	wya	Where you at?
+chat	wru	Where are you?
+chat	hyd	How are you doing?
+chat	hru	How are you?
+chat	wcw	Woman crush Wednesday.
+chat	mcm	Man crush Monday.
+chat	fomo	Fear of missing out.
+chat	jomo	Joy of missing out.
+chat	yolo	You only live once.
+chat	goat	Greatest of all time.
+chat	imo	In my opinion.
+chat	ngmi	Not gonna make it.
+chat	wagmi	We're all gonna make it.
+chat	hodl	Hold: keep an investment rather than sell; began as a typo.
+slang	no cap	No lie; for real. "Cap" means a lie.
+slang	cap	A lie or exaggeration.
+slang	sus	Suspicious or shady.
+slang	vibe	The mood or feel of a place, person or thing.
+slang	vibe check	A quick judgement of someone's mood or energy.
+slang	slay	To do something excellently.
+slang	bet	Okay; deal; I agree.
+slang	lit	Exciting, excellent or fun.
+slang	fire	Excellent, impressive.
+slang	bussin	Extremely good, especially food.
+slang	mid	Mediocre.
+slang	salty	Bitter or irritated.
+slang	shook	Shocked or deeply affected.
+slang	tea	Gossip. "Spill the tea" means to share it.
+slang	ghosting	Suddenly ending contact with no explanation.
+slang	simp	Someone who does too much for a crush or partner.
+slang	rizz	Charm or skill at attracting someone.
+slang	stan	An extremely devoted fan; also, to be one.
+slang	flex	To show off.
+slang	drip	Stylish clothes or jewellery.
+slang	glow up	A big improvement in looks or confidence.
+slang	main character	Someone behaving as the centre of their own story.
+slang	touch grass	Go outside; a tease for someone too absorbed in online life.
+slang	delulu	Delusional, often playfully, about hopes that seem unlikely.
+slang	yeet	To throw something with force; also an exclamation.
+slang	lowkey	Somewhat, secretly or quietly.
+slang	highkey	Very much; openly.
+slang	periodt	Period: that's final.
+slang	ate	Did something extremely well. "Ate and left no crumbs."
+slang	understood the assignment	Did exactly what was needed, impressively.
+slang	rent free	Occupying someone's thoughts constantly.
+slang	based	Confident in being yourself, regardless of what others think.
+slang	cringe	Embarrassing or awkward.
+slang	ick	A sudden feeling of disgust toward someone you liked.
+slang	gaslighting	Manipulating someone into doubting their own memory or judgement.
+slang	doomscrolling	Compulsively reading bad news online.
+slang	clapback	A sharp, witty reply to criticism.
+slang	cheugy	Out of date or trying too hard.
+slang	snack	A very attractive person.
+slang	bruh	An exclamation of disbelief, often "bro".
+slang	fam	Close friends or family; also a friendly address.
+slang	goated	Being the greatest.
+slang	ratio	When a reply gets more likes than the post it answers, seen as a defeat.
+slang	npc	Non-player character: someone who seems to act on autopilot.
+slang	touch base	Make brief contact.
+email	per my last email	Polite-sounding reminder that the answer is already in a previous message; can sound pointed.
+email	circle back	Return to a topic later.
+email	touch base	Make brief contact to check in.
+email	loop in	Add someone to the conversation.
+email	looping in	Adding someone to the conversation.
+email	cc	Carbon copy: send a copy to someone for information.
+email	bcc	Blind carbon copy: send a copy without other recipients seeing.
+email	reply all	Reply to the sender and everyone else on the message.
+email	fwd	Forwarded message.
+email	fw	Forwarded message.
+email	re	Regarding; in a subject line, a reply.
+email	attn	Attention: for the attention of a named person.
+email	enc	Enclosure: something attached.
+email	ps	Postscript: an afterthought added at the end.
+email	pfa	Please find attached.
+email	pfb	Please find below.
+email	nb	Nota bene: note well.
+email	eom	End of message: the subject line says everything.
+email	nrn	No reply necessary.
+email	oof	Out of office.
+email	lgtm	Looks good to me: approval, common in code review.
+email	pto	Paid time off.
+email	kind regards	A polite email sign-off.
+email	best regards	A polite email sign-off.
+email	yours sincerely	A formal sign-off used when you know the recipient's name.
+email	yours faithfully	A formal sign-off used when you do not know the recipient's name.
+email	sent from my phone	An automatic signature that excuses brevity or typos.
+email	as per	According to.
+email	going forward	From now on.
+email	at your earliest convenience	As soon as you can; often a polite push.
+email	bandwidth	Capacity or free time to take on work.
+email	low-hanging fruit	Easy tasks that bring quick benefit.
+email	action item	A task someone has agreed to do.
+email	deep dive	A detailed look at a subject.
+email	offline	Discussed privately, outside the current meeting or thread.
+email	ping me	Contact me.
+email	heads up	An advance warning.
+email	sync	A meeting or a process of getting aligned.
+email	stakeholder	Anyone with an interest in a project.
+email	deliverable	A product or result that must be delivered.
+email	kpi	Key performance indicator: a measure of success.
+email	roi	Return on investment.
+email	okr	Objectives and key results: a goal-setting method.
+email	eta	Estimated time of arrival (or completion).
+email	tba	To be announced.
+email	pov	Point of view.
+email	nda	Non-disclosure agreement.
+email	sla	Service level agreement.
+email	faq	Frequently asked questions.
+email	rfp	Request for proposal.
+email	rfc	Request for comments.
+email	wip	Work in progress.
+email	poc	Proof of concept, or point of contact.
+email	mvp	Minimum viable product, or most valuable player.
+email	cob	Close of business.
+email	eod	End of day.
+email	lol	Often used to soften a message; not always literal laughter.
+social	hashtag	A word or phrase preceded by # that groups posts on a topic.
+social	retweet	Reposting someone else's post to your followers.
+social	repost	Sharing another user's post.
+social	like	A quick sign of approval on a post.
+social	follow	Subscribe to a user's posts.
+social	unfollow	Stop following a user.
+social	mute	Hide a user's posts without unfollowing.
+social	block	Prevent a user from contacting or seeing you.
+social	troll	Someone who posts to provoke a reaction.
+social	flame	An abusive or hostile message.
+social	lurker	Someone who reads a community without posting.
+social	influencer	A person with a large following who promotes products or ideas.
+social	meme	An image, phrase or idea that spreads online, often as a joke.
+social	viral	Spreading rapidly across the internet.
+social	trending	Currently popular.
+social	clickbait	A sensational headline made to attract clicks.
+social	catfish	Someone who pretends to be a different person online.
+social	doxxing	Publishing someone's private information.
+social	subtweet	A post that refers to someone without naming them.
+social	thread	A series of connected posts or replies.
+social	ratioed	Outdone in replies by the post you answered.
+social	fyp	For you page: the personalised feed.
+social	fy	For you.
+social	tag	To mention someone in a post.
+social	handle	A user's username.
+social	pfp	Profile picture.
+social	bio	A short profile description.
+social	dm me	Send me a private message.
+social	sub	Subscribe or subscriber.
+social	irl stream	A live stream of real-world activities.
+gaming	gg ez	Good game, easy: a taunt.
+gaming	noob	A beginner, often said as an insult.
+gaming	newb	A beginner.
+gaming	pwn	To defeat thoroughly.
+gaming	pwned	Defeated or humiliated.
+gaming	afk	Away from keyboard.
+gaming	lag	Delay between input and the screen responding.
+gaming	buff	An improvement to a character or item.
+gaming	nerf	A reduction in a character's or item's power.
+gaming	op	Overpowered.
+gaming	rng	Random number generator: luck.
+gaming	npc	Non-player character.
+gaming	pvp	Player versus player.
+gaming	pve	Player versus environment.
+gaming	mmo	Massively multiplayer online game.
+gaming	rpg	Role-playing game.
+gaming	fps	First-person shooter, or frames per second.
+gaming	dps	Damage per second.
+gaming	aoe	Area of effect.
+gaming	xp	Experience points.
+gaming	grind	Repeating tasks to level up or gather items.
+gaming	camping	Waiting in one spot to ambush players.
+gaming	smurf	An experienced player using a new account to face beginners.
+gaming	gank	To ambush someone.
+gaming	clutch	Winning a tough situation at the last moment.
+gaming	meta	The most effective strategies currently used.
+gaming	tilt	Becoming frustrated and playing worse.
+gaming	speedrun	Completing a game as fast as possible.
+gaming	respawn	To return to the game after being defeated.
+gaming	loot	Items collected in a game.
+gaming	boss	A powerful enemy, usually at the end of a level.
+gaming	dlc	Downloadable content.
+gaming	f2p	Free to play.
+gaming	p2w	Pay to win.
+gaming	ez	Easy.
+gaming	rez	Resurrect or revive.
+gaming	oom	Out of mana.
+gaming	brb	Be right back.
+gaming	ggs	Good games.
+gaming	sbmm	Skill-based matchmaking.
+gaming	hax	Cheating, from "hacks".
+gaming	kd	Kill/death ratio.
+gaming	kda	Kills, deaths and assists.
+emoticon	:)	Smiley: happy, friendly.
+emoticon	:-)	Smiley with a nose: happy, friendly.
+emoticon	:(	Frown: sad or disappointed.
+emoticon	:-(	Frown with a nose: sad or disappointed.
+emoticon	;)	Wink: joking, teasing or flirting.
+emoticon	;-)	Wink with a nose: joking, teasing or flirting.
+emoticon	:D	Big grin: very happy or laughing.
+emoticon	:-D	Big grin: very happy or laughing.
+emoticon	xD	Laughing hard (eyes squeezed shut).
+emoticon	XD	Laughing hard (eyes squeezed shut).
+emoticon	:P	Tongue out: playful or teasing.
+emoticon	:-P	Tongue out: playful or teasing.
+emoticon	:p	Tongue out: playful or teasing.
+emoticon	;P	Winking with tongue out: cheeky.
+emoticon	:O	Surprise or shock.
+emoticon	:-O	Surprise or shock.
+emoticon	:o	Surprise or shock.
+emoticon	:/	Unsure, awkward or mildly annoyed.
+emoticon	:-/	Unsure, awkward or mildly annoyed.
+emoticon	:\	Unsure, awkward or mildly annoyed.
+emoticon	:|	Neutral, expressionless.
+emoticon	:-|	Neutral, expressionless.
+emoticon	:*	Kiss.
+emoticon	:-*	Kiss.
+emoticon	:'(	Crying.
+emoticon	:'-(	Crying.
+emoticon	:')	Tears of joy or touched.
+emoticon	:3	Cute cat face; playful.
+emoticon	:>	Smirk or mischievous grin.
+emoticon	:]	Smile (square).
+emoticon	:[	Frown (square).
+emoticon	>:(	Angry.
+emoticon	>:-(	Angry.
+emoticon	D:	Dismay or horror.
+emoticon	:S	Confused or uneasy.
+emoticon	:-S	Confused or uneasy.
+emoticon	:$	Embarrassed.
+emoticon	:x	Lips sealed; or kiss.
+emoticon	:X	Lips sealed.
+emoticon	8)	Cool, wearing sunglasses.
+emoticon	8-)	Cool, wearing sunglasses.
+emoticon	B)	Cool, wearing sunglasses.
+emoticon	B-)	Cool, wearing sunglasses.
+emoticon	O:)	Angel; innocent.
+emoticon	0:)	Angel; innocent.
+emoticon	>:)	Devilish grin.
+emoticon	3:)	Devilish grin.
+emoticon	<3	Heart: love or affection.
+emoticon	</3	Broken heart.
+emoticon	^_^	Happy, content face.
+emoticon	^^	Happy, content face.
+emoticon	-_-	Unamused, annoyed or tired.
+emoticon	o_O	Confused or surprised.
+emoticon	O_o	Confused or surprised.
+emoticon	O.o	Confused or surprised.
+emoticon	T_T	Crying.
+emoticon	;_;	Crying.
+emoticon	>_<	Frustrated, pained or embarrassed.
+emoticon	:-3	Cute, cat-like smile.
+emoticon	=)	Smile.
+emoticon	=D	Big grin.
+emoticon	=(	Sad.
+emoticon	:^)	Smile with a big nose; friendly.
+emoticon	(:	Smile, mirrored.
+emoticon	\o/	Cheering with arms raised.
+emoticon	o/	Waving hello.
+emoticon	\o	Waving.
+emoticon	¯\_(ツ)_/¯	The shrug: don't know, don't care, or whatever.
+emoticon	(╯°□°)╯︵ ┻━┻	Table flip: rage or frustration.
+emoticon	┬─┬ ノ( ゜-゜ノ)	Putting the table back: calming down.
+emoticon	( ͡° ͜ʖ ͡°)	The "lenny face": smug or suggestive.
+emoticon	ಠ_ಠ	Look of disapproval.
+emoticon	(•_•)	Deadpan, blank look.
+emoticon	(ノಠ益ಠ)ノ	Furious.
+emoticon	orz	A person kneeling in despair or apology.
+emoticon	:-X	Lips sealed; keeping a secret.
+emoticon	:-&	Tongue-tied.
+emoticon	:-#	Lips sealed.
+emoticon	%)	Dizzy or confused.
+emoticon	*_*	Starry-eyed: amazed or smitten.
+emoticon	(*_*)	Starry-eyed: amazed or smitten.
+emoticon	:-J	Tongue in cheek; sarcasm.
+emoticon	;D	Winking grin.
+emoticon	:-Q	Smoking.
+emoticon	(y)	Thumbs up.
+emoticon	(n)	Thumbs down.
