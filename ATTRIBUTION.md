@@ -20,3 +20,5 @@ WordNet notice (required): WordNet Copyright 2006/2011 by Princeton University. 
 Open English WordNet: https://en-word.net (CC BY 4.0).
 
 The code in this repository is MIT licensed (`LICENSE`). The built `data/` folder and `sources/` contain copyrighted material and must not be published.
+
+PDF reading in the browser uses Mozilla pdf.js (Apache License 2.0), bundled in vendor/pdfjs.

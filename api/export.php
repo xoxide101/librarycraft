@@ -97,6 +97,11 @@ if ($format === 'sql') {
     $emit('-- LibraryCraft export ' . date('c') . ' (' . $driver . ")\n" . ($sqlite ? '' : "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n") . "\n");
 }
 foreach ($tables as $t) {
+    $ddl = '';
+    if ($format === 'sql') {      // before the SELECT: MySQL refuses other queries while an unbuffered one is open
+        if ($sqlite) $ddl = (string)all($pdo, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", [$t])[0][0];
+        else $ddl = (string)all($pdo, 'SHOW CREATE TABLE ' . $q($t))[0][1];
+    }
     $st = $pdo->query('SELECT * FROM ' . $q($t));
     $cols = [];
     for ($i = 0; $i < $st->columnCount(); $i++) $cols[] = $st->getColumnMeta($i)['name'];
@@ -106,8 +111,6 @@ foreach ($tables as $t) {
     } elseif ($format === 'jsonl') {
         while ($r = $st->fetch(PDO::FETCH_NUM)) $emit(json_encode(array_combine($cols, $r), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) . "\n");
     } else {
-        if ($sqlite) $ddl = (string)all($pdo, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", [$t])[0][0];
-        else $ddl = (string)all($pdo, 'SHOW CREATE TABLE ' . $q($t))[0][1];
         $emit('DROP TABLE IF EXISTS ' . $q($t) . ";\n" . $ddl . ";\n");
         $head = 'INSERT INTO ' . $q($t) . ' (' . implode(', ', array_map($q, $cols)) . ') VALUES';
         $rows = []; $size = 0;

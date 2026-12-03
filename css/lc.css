@@ -77,8 +77,8 @@ button{cursor:pointer}
 @media (prefers-color-scheme:dark){:root[data-theme=auto] #tabs button{color:#fff1c0}}
 #tabs button:hover{background:#ffffff40}
 #tabs button[aria-selected=true]{background:var(--ribbon);color:var(--fg);box-shadow:inset 0 3px 0 var(--amber)}
-#ribbon{background:var(--ribbon);border-bottom:1px solid var(--line2);min-height:92px;position:relative}
-.rp{display:flex;align-items:stretch;gap:0;padding:6px 8px 4px;overflow-x:auto;scrollbar-width:none}
+#ribbon{background:var(--ribbon);border-bottom:1px solid var(--line2);height:98px;box-sizing:border-box;position:relative;overflow:hidden}
+.rp{display:flex;align-items:stretch;gap:0;padding:6px 8px 4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;height:100%;box-sizing:border-box}
 .rp::-webkit-scrollbar{display:none}
 .rscroll{position:absolute;top:0;bottom:0;width:20px;border:0;padding:0;background:var(--ribbon);color:var(--fg);font-size:.7rem;cursor:pointer;z-index:2;box-shadow:0 0 6px #0003}
 .rscroll:hover{background:var(--tabs)}
@@ -91,7 +91,9 @@ button{cursor:pointer}
 .grp-name{font-size:.72rem;color:var(--dim);margin-top:2px}
 .rb{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;min-width:52px;max-width:84px;padding:4px 6px;border:1px solid transparent;border-radius:6px;background:transparent;text-align:center;line-height:1.15}
 .rb i{font-style:normal;font-size:1.45rem;line-height:1.1;height:1.7rem}
-.rb span{font-size:.76rem}
+.rb span{font-size:.76rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%;word-break:break-word}
+.rb i{overflow:hidden;max-width:100%;white-space:nowrap}
+.rb i.sm{font-size:.95rem;font-weight:700;line-height:1.7rem}
 .rb:hover{background:var(--hover);border-color:var(--line2)}
 .rb[aria-pressed=true],.rb.on{background:var(--sel);border-color:var(--amber-d)}
 .rb:disabled{opacity:.4;cursor:default}
