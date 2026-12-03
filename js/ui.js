@@ -729,6 +729,68 @@
     Object.keys(S.user).sort().forEach(w => { const r = S.user[w]; L.push('REPLACE INTO user_records VALUES (' + [q(w), q(r.pos), q(r.def), q((r.syn || []).join('\t')), q((r.ant || []).join('\t')), q(r.ex), q(r.note), +r.t || 0].join(',') + ');'); });
     return L.join('\n') + '\n';
   }
+  // ---------------------------------------------------------------- look a word up online (free dictionary APIs)
+  const stripHtml = s => { const d = document.createElement('div'); d.innerHTML = s || ''; return (d.textContent || '').replace(/\s+/g, ' ').trim(); };
+  const POSMAP = { noun: 'noun', 'proper noun': 'noun', verb: 'verb', adjective: 'adjective', adverb: 'adverb', phrase: 'phrase', idiom: 'phrase', proverb: 'phrase' };
+  async function getJson(url, ms) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 8000);
+    try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(String(r.status)); return await r.json(); } finally { clearTimeout(t); }
+  }
+  async function onlineLookup(word) {
+    const q = encodeURIComponent(word);
+    const [fd, wk, sy, an] = await Promise.allSettled([
+      getJson('https://api.dictionaryapi.dev/api/v2/entries/en/' + q),
+      getJson('https://en.wiktionary.org/api/rest_v1/page/definition/' + q),
+      getJson('https://api.datamuse.com/words?rel_syn=' + q + '&max=20'),
+      getJson('https://api.datamuse.com/words?rel_ant=' + q + '&max=12')]);
+    const out = { defs: [], syn: [], ant: [], ipa: '', srcs: [], reached: [fd, wk, sy, an].some(r => r.status === 'fulfilled') };
+    const add = (arr, v) => { v = LC.norm(v); if (v && v !== word && !arr.includes(v)) arr.push(v); };
+    if (fd.status === 'fulfilled' && Array.isArray(fd.value)) {
+      out.srcs.push('Free Dictionary');
+      fd.value.forEach(en => {
+        if (!out.ipa) out.ipa = en.phonetic || ((en.phonetics || []).find(p => p.text) || {}).text || '';
+        (en.meanings || []).forEach(m => {
+          (m.synonyms || []).forEach(x => add(out.syn, x)); (m.antonyms || []).forEach(x => add(out.ant, x));
+          (m.definitions || []).forEach(d => { out.defs.push({ src: 'Free Dictionary', pos: POSMAP[m.partOfSpeech] || 'other', def: d.definition || '', ex: d.example || '' }); (d.synonyms || []).forEach(x => add(out.syn, x)); (d.antonyms || []).forEach(x => add(out.ant, x)); });
+        });
+      });
+    }
+    if (wk.status === 'fulfilled' && wk.value && wk.value.en) {
+      out.srcs.push('Wiktionary');
+      wk.value.en.forEach(g => (g.definitions || []).forEach(d => { const t = stripHtml(d.definition); if (t) out.defs.push({ src: 'Wiktionary', pos: POSMAP[(g.partOfSpeech || '').toLowerCase()] || 'other', def: t, ex: stripHtml((d.examples || [])[0] || '') }); }));
+    }
+    if (sy.status === 'fulfilled' && Array.isArray(sy.value)) { out.srcs.push('Datamuse'); sy.value.forEach(x => add(out.syn, x.word)); }
+    if (an.status === 'fulfilled' && Array.isArray(an.value)) an.value.forEach(x => add(out.ant, x.word));
+    const seen = new Set();
+    out.defs = out.defs.filter(d => { const k = d.def.toLowerCase().slice(0, 60); if (seen.has(k) || d.def.length < 4) return false; seen.add(k); return true; });
+    return out;
+  }
+  function onlinePanel(w) {
+    const res = h('div', null);
+    const setVal = (id, v) => { const el = $('#' + id); if (el) el.value = v; };
+    const addTo = (id, v) => { const el = $('#' + id); if (!el) return; const cur = el.value.split(',').map(x => x.trim()).filter(Boolean); if (!cur.includes(v)) cur.push(v); el.value = cur.join(', '); };
+    const use = (d, extra) => { setVal('uPos', d.pos); setVal('uDef', d.def); if (d.ex) setVal('uEx', d.ex); if (extra) setVal('uNote', extra); };
+    const go = async () => {
+      res.replaceChildren(h('p', { class: 'note', text: 'Searching\u2026' }));
+      let r;
+      try { r = await onlineLookup(w); } catch (e) { r = { reached: false, defs: [], syn: [], ant: [], srcs: [] }; }
+      if (!r.reached) { res.replaceChildren(h('p', { class: 'empty', text: 'Could not reach the online dictionaries. Check your internet connection and try again.' })); return; }
+      if (!r.defs.length && !r.syn.length) { res.replaceChildren(h('p', { class: 'empty', text: 'Nothing found online for \u201c' + w + '\u201d. It may be a very rare word, a name or a misspelling.' })); return; }
+      const note = 'From ' + r.srcs.join(', ') + (r.ipa ? ' \u00b7 ' + r.ipa : '');
+      const best = h('div', { class: 'count' },
+        h('button', { class: 'btn', type: 'button', text: 'Use best match', onclick: () => { if (r.defs[0]) use(r.defs[0], note); setVal('uSyn', r.syn.slice(0, 8).join(', ')); setVal('uAnt', r.ant.slice(0, 5).join(', ')); if (!r.defs[0]) setVal('uNote', note); } }), ' ',
+        ' ', h('span', { class: 'note', text: 'Found ' + r.defs.length + ' definitions, ' + r.syn.length + ' synonyms, ' + r.ant.length + ' antonyms' + (r.ipa ? ' \u00b7 ' + r.ipa : '') }));
+      const defs = r.defs.slice(0, 12).map(d => h('div', { class: 'sug' }, h('span', { class: 'badge', text: d.src }), ' ', h('span', { class: 'pos', text: d.pos }), ' ' + d.def, d.ex ? h('span', { class: 'ex', text: d.ex }) : null,
+        h('button', { class: 'chip', type: 'button', text: 'Use', onclick: () => use(d, note) })));
+      const chipsFor = (label, list, id) => list.length ? h('div', { class: 'count' }, h('span', { class: 'sl', text: label }), ' ', list.map(x => h('button', { class: 'chip', type: 'button', text: '+ ' + x, onclick: () => addTo(id, x) })), ' ',
+        h('button', { class: 'chip', type: 'button', text: 'Add all', onclick: () => list.forEach(x => addTo(id, x)) })) : null;
+      res.replaceChildren(...[best, ...defs, chipsFor('Synonyms', r.syn, 'uSyn'), chipsFor('Antonyms', r.ant, 'uAnt'),
+        h('p', { class: 'note', text: 'Online text comes from Wiktionary (CC BY-SA) and Datamuse. Check it before you save; the source is added to the note.' })].filter(Boolean));
+    };
+    return h('section', { class: 'uform' }, h('h2', { text: 'Search online' }),
+      h('p', { class: 'note', text: 'Look this word up in free online dictionaries (Free Dictionary, Wiktionary, Datamuse) and pick what to keep. Nothing is saved until you press Save. Needs an internet connection.' }),
+      h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Search online', onclick: go })), res);
+  }
   function showFill() {
     S.view = 'fill';
     const F = S.fill, ix = browseIndex();
@@ -743,7 +805,13 @@
       page.append(h('p', { class: 'note', text: 'Work through words that still need details. Select text anywhere on this page (for example in a definition you found elsewhere) and use the \u201cUse selected text\u201d buttons to drop it into the form. Saved words leave the queue.' }));
       page.append(h('div', { class: 'count' }, list.length.toLocaleString() + ' words left under ' + F.l + ' \u00b7 ' + FILL_NEED.find(n => n[0] === F.need)[1].toLowerCase() + ' \u00b7 ' + nMine.toLocaleString() + ' of your records so far'));
       if (!list.length) page.append(h('p', { class: 'empty', text: 'Nothing left here. Pick another letter above.' }));
-      else {
+      const jump = h('input', { type: 'text', placeholder: 'Jump to a word in this queue', 'aria-label': 'Jump to a word', value: '' });
+      page.append(h('form', { class: 'form', onsubmit: ev => {
+        ev.preventDefault(); const q = LC.norm(jump.value); if (!q) return;
+        const l = bucketOf(q); const lst = fillList(F, ix, l); const at = lst.indexOf(q);
+        if (at >= 0) { F.l = l; F.i = at; showFill(); } else toast(LC.has(q) ? '\u201c' + q + '\u201d is not waiting for details here' : '\u201c' + q + '\u201d is not in the library. Use Add a word.');
+      } }, h('div', { class: 'row' }, jump, h('button', { class: 'chip', type: 'submit', text: 'Jump' }))));
+      if (list.length) {
         const w = list[F.i];
         const card = h('div', { class: 'rcard' }, h('div', { style: 'flex:1' }, h('h3', { text: w }), h('p', { class: 'note', text: (F.i + 1) + ' of ' + list.length })),
           h('button', { class: 'chip', type: 'button', text: '\u25c0 Previous', disabled: F.i === 0, onclick: () => { F.i--; showFill(); } }),
@@ -758,7 +826,7 @@
           LC.entry(w).then(e => { const g = e && glanceLines(e)[0]; ent.textContent = g ? ' Current: ' + (g[0] ? g[0] + ' ' : '') + g[1] : ' No definition found.'; }).catch(() => { ent.textContent = ''; });
         }
         if (hints.childNodes.length) page.append(hints);
-        page.append(userEditor(w, F.need === 'def', after));
+        page.append(onlinePanel(w), userEditor(w, F.need === 'def', after));
       }
     } else if (F.mode === 'add') {
       const inp = h('input', { type: 'text', id: 'fillWord', placeholder: 'Word or phrase to add or complete', value: F.word || '', 'aria-label': 'Word or phrase', autocapitalize: 'off' });
@@ -768,7 +836,7 @@
       if (F.word) {
         const known = LC.has(F.word);
         page.append(h('p', { class: 'note', text: known ? '\u201c' + F.word + '\u201d is already in the library' + (LC.flagsOf(F.word) & DEF_MASK ? ' with a definition; your details will be added beside the others.' : ' without a definition.') : '\u201c' + F.word + '\u201d is new: it will be added as your own entry.' }),
-          userEditor(F.word, !(LC.flagsOf(F.word) & DEF_MASK), w => { F.word = ''; toast('Saved \u201c' + w + '\u201d'); showFill(); }));
+          onlinePanel(F.word), userEditor(F.word, !(LC.flagsOf(F.word) & DEF_MASK), w => { F.word = ''; toast('Saved \u201c' + w + '\u201d'); showFill(); }));
       }
     } else if (F.mode === 'bulk') {
       const ta = h('textarea', { rows: '9', id: 'bulkText', placeholder: 'rizz up | verb | to flirt with or charm someone | charm; flirt | ignore\nsalty - irritated, annoyed or bitter\njustaword', 'aria-label': 'Bulk entries' }); ta.value = F.bulk || '';

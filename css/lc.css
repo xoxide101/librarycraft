@@ -278,3 +278,8 @@ body.busy,body.busy *{cursor:progress!important}
 .grp[data-g=Sources] .rb .dot{margin:0}
 .src.none>header{opacity:.6}
 .src.none>header h2{font-weight:600}
+
+.sug{padding:6px 8px;border-bottom:1px solid var(--line2);display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+.sug .ex{flex-basis:100%;color:var(--dim);font-style:italic;font-size:.9em}
+.sug .chip{margin-left:auto}
+@media print{.sug{display:none}}
