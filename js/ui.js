@@ -160,6 +160,17 @@
     busyN++; document.body.classList.add('busy');
     try { return await lookup0(raw, opt); } finally { if (--busyN === 0) document.body.classList.remove('busy'); }
   }
+  // Spellings of the same term (a-blast / a blast, a-and-r / a&r). Only forms that exist in the library are returned (a closed form such as ablast can be a different word, so it is not treated as a variant).
+  function variantsOf(w) {
+    const toks = w.replace(/&/g, ' and ').split(/[\s-]+/).filter(Boolean);
+    if (toks.length < 2) return [];
+    const forms = [toks.join(' '), toks.join('-')];
+    if (toks.includes('and')) {
+      const amp = toks.map(t => t === 'and' ? '&' : t);
+      forms.push(amp.join(' '), amp.join(' ').replace(/ & /g, '&'));
+    }
+    return forms.filter((v, i) => v !== w && forms.indexOf(v) === i && (LC.has(v) || S.user[v]));
+  }  const isDefined = w => !!(LC.flagsOf(w) & DEF_MASK) || hasUser(w);
   async function lookup0(raw, opt) {
     opt = opt || {};
     const q0 = LC.norm(raw);
@@ -173,10 +184,14 @@
     if (!word) {
       for (const c of cands) { const st = LC.stemOf(c); if (st) { word = st; note = { kind: 'stem', from: c, to: st }; break; } }
     }
+    if (!word) {
+      for (const c of cands) { const v = variantsOf(c).find(isDefined) || variantsOf(c)[0]; if (v) { word = v; note = { kind: 'variant', from: c, to: v }; break; } }
+    }
     if (!word) { showMissing(sp || q0, opt); return; }
     if (LC.flagsOf(word) === LC.F.V && !note) {
       const st = LC.stemOf(word);
       if (st && st !== word) { note = { kind: 'stem', from: word, to: st }; word = st; }
+      else { const v = variantsOf(word).find(isDefined); if (v) { note = { kind: 'variant', from: word, to: v }; word = v; } }
     }
     let e;
     try { e = await LC.entry(word); } catch (err) { showError(err); return; }
@@ -284,6 +299,9 @@
     page.append(sub);
     if (!nsrc || S.editing === word) page.append(userEditor(word, !nsrc));
     if (note && note.kind === 'stem') page.append(h('p', { class: 'note' }, 'Showing ', h('b', { text: note.to }), ' because ', h('b', { text: note.from }), ' is a form of it.'));
+    if (note && note.kind === 'variant') page.append(h('p', { class: 'note' }, 'Showing ', h('b', { text: note.to }), ', another way of writing ', h('b', { text: note.from }), '.'));
+    const alt = variantsOf(word).filter(v => v !== (note && note.from));
+    if (alt.length) page.append(h('div', { class: 'note' }, 'Also written: ', chips(alt)));
     const gl = glanceLines(e);
     if (gl.length) {
       const box = h('div', { class: 'glance' }, h('h3', { text: 'At a glance' }));
@@ -592,11 +610,14 @@
     const ex = h('input', { id: 'uEx', type: 'text', placeholder: 'Example sentence', 'aria-label': 'Example', value: r.ex || '' });
     const note = h('input', { id: 'uNote', type: 'text', placeholder: 'Note (origin, usage, where you met it)', 'aria-label': 'Note', value: r.note || '' });
     const list = s => s.split(',').map(x => LC.norm(x)).filter(Boolean);
-    const done = after || (() => lookup(word, { nav: false }));
+    const spaced = word.indexOf('-') > 0 ? word.replace(/-/g, ' ') : '';
+    const asPhrase = spaced && !LC.has(spaced) && !S.user[spaced] ? h('input', { type: 'checkbox', id: 'uPhrase' }) : null;
+    const done = after || (w => lookup(w || word, { nav: false }));
     const save = () => {
       const rec = { pos: pos.value, def: def.value.trim(), syn: list(syn.value), ant: list(ant.value), ex: ex.value.trim(), note: note.value.trim(), t: Date.now() };
       if (!rec.def && !rec.syn.length && !rec.ant.length && !rec.note) { toast('Add a definition, synonyms or a note first'); return; }
-      S.user[word] = rec; saveUser(); S.editing = null; toast('Saved to My additions'); done(word);
+      const target = asPhrase && asPhrase.checked ? spaced : word;
+      S.user[target] = rec; saveUser(); S.editing = null; toast('Saved to My additions'); done(target);
     };
     // Select text anywhere on the page, then send it into a field (mousedown is cancelled so the selection survives the click).
     const put = (label, field, mode) => h('button', { class: 'chip', type: 'button', text: '\u2190 ' + label, title: 'Copy the text you have selected on the page into ' + label.toLowerCase(),
@@ -609,6 +630,7 @@
       h('h2', { text: fresh ? 'Complete this record' : 'Edit your details' }),
       h('p', { class: 'note', text: fresh ? 'Add what you know and the word becomes a complete record, kept in this browser (back it up from the Fill in tab or Data \u203a My records).' : 'These details are stored in this browser and shown first on this word.' }),
       h('div', { class: 'row' }, pos, ex), def, h('div', { class: 'row' }, syn, ant), note,
+      asPhrase ? h('label', { class: 'check' }, asPhrase, ' Save as the phrase \u201c' + spaced + '\u201d (spaces instead of a hyphen)') : null,
       h('div', { class: 'count' }, h('span', { class: 'sl', text: 'Use selected text:' }), ' ', put('Definition', def), put('Example', ex), put('Synonyms', syn, 'append'), put('Antonyms', ant, 'append'), put('Note', note)),
       h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Save', onclick: save }), ' ',
         !after ? h('button', { class: 'chip', type: 'button', text: 'Cancel', onclick: () => { S.editing = null; renderEntry(S.entry); } }) : null));
@@ -755,9 +777,18 @@
         });
       });
     }
-    if (wk.status === 'fulfilled' && wk.value && wk.value.en) {
+    if (wk.status === 'fulfilled' && wk.value) {
       out.srcs.push('Wiktionary');
-      wk.value.en.forEach(g => (g.definitions || []).forEach(d => { const t = stripHtml(d.definition); if (t) out.defs.push({ src: 'Wiktionary', pos: POSMAP[(g.partOfSpeech || '').toLowerCase()] || 'other', def: t, ex: stripHtml((d.examples || [])[0] || '') }); }));
+      Object.keys(wk.value).forEach(code => {
+        const english = code === 'en';
+        let n = 0;
+        (wk.value[code] || []).forEach(g => (g.definitions || []).forEach(d => {
+          const t = stripHtml(d.definition);
+          if (!t || (!english && n >= 4)) return;
+          if (!english) n++;
+          out.defs.push({ src: english ? 'Wiktionary' : 'Wiktionary \u00b7 ' + (g.language || code), pos: POSMAP[(g.partOfSpeech || '').toLowerCase()] || 'other', def: english ? t : '(' + (g.language || code) + ') ' + t, ex: stripHtml((d.examples || [])[0] || '') });
+        }));
+      });
     }
     if (sy.status === 'fulfilled' && Array.isArray(sy.value)) { out.srcs.push('Datamuse'); sy.value.forEach(x => add(out.syn, x.word)); }
     if (an.status === 'fulfilled' && Array.isArray(an.value)) an.value.forEach(x => add(out.ant, x.word));
