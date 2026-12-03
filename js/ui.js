@@ -64,9 +64,10 @@
     o: { name: 'Concise Oxford', cls: 'o', blurb: 'compact, modern wording' },
     t: { name: 'WordNet', cls: 't', blurb: 'meanings and synonym sets' },
     w: { name: "Webster's 1913", cls: 'w', blurb: 'full, classic definitions' },
-    g: { name: 'Modern & specialist terms', cls: 'g', blurb: 'newer words, slang, technical terms' },
+    g: { name: 'Specialist terms', cls: 'g', blurb: 'technical and environmental terms' },
     x: { name: 'Wiktionary', cls: 'x', blurb: 'broad coverage: word forms, slang, technical senses (CC BY-SA)' },
-    u: { name: 'My additions', cls: 'u', blurb: 'details you added yourself' }
+    u: { name: 'My additions', cls: 'u', blurb: 'details you added yourself' },
+    s: { name: 'Slang & modern usage', cls: 's', blurb: 'from the Reference lists and Urban Dictionary' }
   };
   const SRC_ORDER = ['u', 'o', 't', 'w', 'g', 'x'];
   const XPOS = { n: 'noun', v: 'verb', a: 'adjective', r: 'adverb', p: 'phrase', x: 'other' };
@@ -242,6 +243,7 @@
     }
     if (!out.length && e.o && e.o[0]) { const o = splitOx(e.o[0][0]); out.push([o.pos, o.senses[0]]); }
     if (!out.length && e.w && e.w[0]) out.push([WTYPE[e.w[0][0]] || e.w[0][0], splitSenses(e.w[0][1])[0].slice(0, 240)]);
+    if (e.x) e.x.forEach(grp => grp[1].forEach(g => { const m = /^\((?:[^)]*[,\s])?(slang|informal|colloquial|internet slang)(?:[,\s][^)]*)?\)\s*(.+)$/i.exec(g); if (m && out.length < 6 && !out.some(o => o[0] === 'slang')) out.push(['slang', m[2]]); }));
     if (!out.length && e.u && e.u[0] && e.u[0].def) out.push([e.u[0].pos || '', e.u[0].def]);
     if (!out.length && e.g && e.g[0]) out.push(['', e.g[0]]);
     if (!out.length && e.x && e.x[0]) out.push([XPOS[e.x[0][0]] || '', e.x[0][1][0]]);
@@ -346,6 +348,26 @@
     } else if (!shown) page.append(h('p', { class: 'note', text: 'All sources are switched off for this word. Turn some back on from the Sources group on the Home tab.' }));
     setView(page);
     S.view = 'entry';
+    attachSlang(page, word);
+  }
+
+  // Slang and modern usage: matching entries from the Reference lists and the best Urban Dictionary definition
+  async function attachSlang(page, word) {
+    try { await loadRef(); } catch (e) { return; }
+    const rows = [];
+    ['slang', 'chat', 'social', 'gaming', 'email'].forEach(cat => (REF.chat[cat] || []).forEach(([t, m]) => { if (t.toLowerCase() === word) rows.push([REF_CATS.find(c => c[0] === cat)[1], m]); }));
+    REF.tech.forEach(([t, m]) => { if (t.toLowerCase() === word) rows.push(['Computing & AI', m]); });
+    let urban = null;
+    const b = bucketOf(word);
+    if (REF.urbanCounts && REF.urbanCounts[b]) {
+      try { if (!URBAN[b]) await loadUrban(b); urban = (URBAN[b] || []).find(r => r[0].toLowerCase() === word); } catch (e) { /* shard missing: skip */ }
+    }
+    if (S.word !== word || S.view !== 'entry' || !page.isConnected || (!rows.length && !urban)) return;
+    const body = rows.map(([c, m]) => h('p', { class: 'def' }, h('span', { class: 'n', text: c + ':' }), ' ' + m));
+    if (urban) urban.slice(1).forEach((d, i) => body.push(h('p', { class: 'def' }, h('span', { class: 'n', text: 'Urban Dictionary' + (urban.length > 2 ? ' ' + (i + 1) : '') + ':' }), ' ' + d, i === urban.length - 2 ? h('span', { class: 'ex', text: 'User-written: may be crude or inaccurate.' }) : null)));
+    const sec = section('s', rows.length + (urban ? urban.length - 1 : 0), body);
+    const first = page.querySelector('section.src');
+    if (first) first.before(sec); else page.append(sec);
   }
 
   // ---------------------------------------------------------------- thesaurus pane
@@ -727,7 +749,7 @@
         loadUrban(want).then(() => { if (S.view === 'ref' && R.cat === 'urban' && R.letter === want) draw(); }).catch(() => { setView(h('article', { class: 'page paper' }, h('p', { class: 'empty', text: 'Could not load ref/urban/' + want + '.js.' }))); });
         return;
       }
-      let rows = isEmoji ? REF.emoji.items : isUrban ? URBAN[R.letter] : refRows(cat);
+      let rows = isEmoji ? REF.emoji.items : isUrban ? URBAN[R.letter].map(r => [r[0], r.slice(1).join('  \u2022  ')]) : refRows(cat);
       const g = REF.emoji.groups;
       const counts = {};
       let base = rows;
@@ -901,7 +923,7 @@
   }
 
   // ---------------------------------------------------------------- ribbon
-  const srcItem = k => ({ act: 'src', arg: k, label: SRC[k].name.replace('Modern & specialist terms', 'Modern terms').replace("Webster's 1913", 'Webster 1913'), dot: k, tip: 'Show or hide ' + SRC[k].name, on: () => !!S.set.src[k] });
+  const srcItem = k => ({ act: 'src', arg: k, label: SRC[k].name.replace('Specialist terms', 'Specialist').replace("Webster's 1913", 'Webster 1913'), dot: k, tip: 'Show or hide ' + SRC[k].name, on: () => !!S.set.src[k] });
   const RIBBON = {
     home: [
       ['Look up', [{ act: 'back', icon: '◀', label: 'Back', tip: 'Back (Alt+Left)', dis: () => S.depth <= 0 }, { act: 'fwd', icon: '▶', label: 'Forward', tip: 'Forward (Alt+Right)', dis: () => S.depth >= S.maxDepth },

@@ -125,11 +125,14 @@ def urban():
                 continue
             key = word.lower()
             score = up - down
-            if key not in best or score > best[key][0]:
-                best[key] = (score, word, dfn[:320])
+            lst = best.setdefault(key, [])
+            if all(dfn[:60].lower() != x[2][:60].lower() for x in lst):
+                lst.append((score, word, dfn[:320]))
+                lst.sort(key=lambda x: -x[0])
+                del lst[2:]
     shards = {}
-    for key, (score, word, dfn) in best.items():
-        shards.setdefault(bucket(word), []).append([word, dfn])
+    for key, lst in best.items():
+        shards.setdefault(bucket(lst[0][1]), []).append([lst[0][1]] + [x[2] for x in lst])
     d = ROOT / 'ref' / 'urban'
     d.mkdir(parents=True, exist_ok=True)
     for f in d.glob('*.js'):
