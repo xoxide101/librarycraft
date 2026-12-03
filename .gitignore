@@ -9,3 +9,5 @@ __pycache__/
 /librarycraft.server.php
 *.backup
 /ref/urban/
+/librarycraft.claim.php
+/reset.allow

@@ -32,7 +32,10 @@ DATA_TABLES = [
     ('meta', 'k VARCHAR(64) NOT NULL PRIMARY KEY, v TEXT NOT NULL'),
 ]
 USER_DDL = ("CREATE TABLE IF NOT EXISTS user_records(word VARCHAR(191) NOT NULL PRIMARY KEY, pos VARCHAR(16) NOT NULL DEFAULT '', def MEDIUMTEXT NOT NULL, "
-            "syn MEDIUMTEXT NOT NULL, ant MEDIUMTEXT NOT NULL, ex TEXT NOT NULL, note TEXT NOT NULL, updated BIGINT NOT NULL DEFAULT 0) " + CS + ';')
+            "syn MEDIUMTEXT NOT NULL, ant MEDIUMTEXT NOT NULL, ex TEXT NOT NULL, note TEXT NOT NULL, updated BIGINT NOT NULL DEFAULT 0, updated_by VARCHAR(64) NOT NULL DEFAULT '') " + CS + ';\n'
+            "CREATE TABLE IF NOT EXISTS users(id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, username VARCHAR(64) NOT NULL UNIQUE, email VARCHAR(191) NOT NULL UNIQUE, "
+            "pw_hash VARCHAR(255) NOT NULL, role VARCHAR(16) NOT NULL DEFAULT 'viewer', created INT NOT NULL DEFAULT 0, last_login INT NOT NULL DEFAULT 0, fails INT NOT NULL DEFAULT 0, "
+            "locked_until INT NOT NULL DEFAULT 0, pw_version INT NOT NULL DEFAULT 1, active INT NOT NULL DEFAULT 1) " + CS + ';')
 HEADER = ('-- LibraryCraft database for MariaDB / MySQL (utf8mb4).\n'
           '-- Import:  mariadb -u USER -p < librarycraft_full.sql      (edit the database name below if you want another)\n'
           '-- Data tables are dropped and recreated; user_records (your own entries) is only created if missing.\n')

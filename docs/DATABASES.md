@@ -31,6 +31,17 @@ An export from the SQLite file reproduces the original offline files exactly (al
 (the default already points at that file), then in the app choose **Server database** and enter `api/api.php`.
 PHP needs `pdo_sqlite`.
 
+## Accounts and permissions
+
+The server database can hold accounts (tables `users` and `user_records`, created automatically). Open **Data › Account & users** in the app.
+
+- **Claim the admin:** the first time, the page offers "Claim the admin account". You need the one-time code from `librarycraft.claim.php` in the LibraryCraft folder on the server. It cannot be read through the web, only by someone with file access, so a stranger on the network cannot claim your library. The file is deleted once the account exists.
+- **Roles:** *admin* (everything, adds and manages users), *editor* (saves and changes records), *viewer* (signs in and reads records). Admins can change roles, disable accounts, set passwords and delete users; the last active admin cannot be removed.
+- **Records on the server:** signed-in admins and editors can save their own entries to `user_records` (or turn on automatic saving) and load what others saved.
+- **Passwords:** stored only as hashes (PHP `password_hash`), at least 10 characters. Five wrong attempts lock an account for 15 minutes.
+- **Reset:** create an empty file named `reset.allow` in the LibraryCraft folder on the server (valid 30 minutes, deleted after one use), then use "Forgot the password?" on the sign-in page. Proof of server access replaces email, so no mail server is needed.
+- The database user needs permission to create tables and to insert, update and delete in `users` and `user_records`.
+
 ## MariaDB / MySQL (QNAP, Proxmox, container)
 
 On a QNAP, the MariaDB 10 package listens on **port 3307** (not 3306) and on the socket `/var/run/mariadb10.sock`. Use `host=127.0.0.1;port=3307` in `librarycraft.server.php`, or `unix_socket=/var/run/mariadb10.sock`.

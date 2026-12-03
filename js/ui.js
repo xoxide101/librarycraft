@@ -40,7 +40,7 @@
   }
 
   // ---------------------------------------------------------------- state
-  const DEFAULTS = { theme: 'auto', zoom: 100, width: 'normal', src: { u: 1, s: 1, o: 1, t: 1, w: 1, g: 1, x: 1, r: 1, m: 1 }, ety: true, ex: true, gl: true, flat: false, posf: 'all', tsrc: { t: 1, m: 1, r: 1, x: 1 }, left: true, right: true, tab: 'home', seg: 'near', font: 'serif' };
+  const DEFAULTS = { theme: 'auto', zoom: 100, width: 'normal', src: { u: 1, s: 1, o: 1, t: 1, w: 1, g: 1, x: 1, r: 1, m: 1 }, ety: true, ex: true, gl: true, flat: false, posf: 'all', autosync: false, tsrc: { t: 1, m: 1, r: 1, x: 1 }, left: true, right: true, tab: 'home', seg: 'near', font: 'serif' };
   const S = {
     set: Object.assign({}, DEFAULTS, store.get('settings', {})),
     word: null, entry: null, view: 'start',
@@ -352,7 +352,7 @@
           if (r.ant && r.ant.length) wrap.append(h('div', { class: 'etym' }, 'Antonyms: ', chips(r.ant)));
           if (r.note) wrap.append(h('div', { class: 'etym', text: 'Note: ' + r.note }));
           wrap.append(h('div', { class: 'count' }, h('button', { class: 'chip', type: 'button', text: 'Edit', onclick: () => { S.editing = word; renderEntry(S.entry); } }), ' ',
-            h('button', { class: 'chip', type: 'button', text: 'Delete', onclick: () => { if (confirm('Delete your details for \u201c' + word + '\u201d?')) { delete S.user[word]; saveUser(); lookup(word, { nav: false }); } } })));
+            h('button', { class: 'chip', type: 'button', text: 'Delete', onclick: () => { if (confirm('Delete your details for \u201c' + word + '\u201d?')) { delete S.user[word]; saveUser(); dropRecord(word); lookup(word, { nav: false }); } } })));
           return wrap;
         });
       } else if (k === 'r') {
@@ -618,7 +618,7 @@
       const rec = { pos: pos.value, def: def.value.trim(), syn: list(syn.value), ant: list(ant.value), ex: ex.value.trim(), note: note.value.trim(), t: Date.now() };
       if (!rec.def && !rec.syn.length && !rec.ant.length && !rec.note) { toast('Add a definition, synonyms or a note first'); return; }
       const target = asPhrase && asPhrase.checked ? spaced : word;
-      S.user[target] = rec; saveUser(); S.editing = null; toast('Saved to My additions'); done(target);
+      S.user[target] = rec; saveUser(); pushRecords([target]); S.editing = null; toast('Saved to My additions'); done(target);
     };
     // Select text anywhere on the page, then send it into a field (mousedown is cancelled so the selection survives the click).
     const put = (label, field, mode) => h('button', { class: 'chip', type: 'button', text: '\u2190 ' + label, title: 'Copy the text you have selected on the page into ' + label.toLowerCase(),
@@ -711,6 +711,120 @@
     setSub(h('div', { style: 'display:contents' }, stat, types, letterGroup('Letter', counts, B.l, l => { B.l = l; B.p = 0; showBrowse(); })));
     $('#rightTitle').textContent = 'Thesaurus';
     syncRibbon(); updateStatus();
+  }
+
+  // ---------------------------------------------------------------- accounts on the server database
+  const AUTH = { csrf: '', st: null };
+  const authBase = () => { const c = store.get('backend', { kind: 'static', url: '' }); const u = c.kind === 'api' && c.url ? c.url : 'api/api.php'; return u.replace(/[^/?]*(\?.*)?$/, '') + 'auth.php'; };
+  async function authCall(action, body) {
+    const r = await fetch(authBase() + '?action=' + action, { method: body ? 'POST' : 'GET', credentials: 'include', cache: 'no-store',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, AUTH.csrf ? { 'X-LC-CSRF': AUTH.csrf } : {}), body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({ ok: false, error: 'The server did not answer with data.' }));
+    if (j.csrf) AUTH.csrf = j.csrf;
+    return j;
+  }
+  const canWrite = () => !!(AUTH.st && AUTH.st.signed && AUTH.st.user && (AUTH.st.user.role === 'admin' || AUTH.st.user.role === 'editor'));
+  async function authRefresh() {
+    try { AUTH.st = await authCall('status'); } catch (e) { AUTH.st = { ok: false, available: false, reason: 'No server answered. Open LibraryCraft from the server, then choose Data \u203a Server database.' }; }
+    if (AUTH.st && AUTH.st.csrf) AUTH.csrf = AUTH.st.csrf;
+    return AUTH.st;
+  }
+  // Saving to the server is quiet: it only happens when you are signed in with permission and have switched it on.
+  function pushRecords(words) {
+    if (!S.set.autosync || !canWrite()) return;
+    const recs = {}; words.forEach(w => { if (S.user[w]) recs[w] = S.user[w]; });
+    authCall('records_put', { records: recs }).then(j => { if (!j.ok) toast('Not saved to the server: ' + (j.error || 'error')); }).catch(() => toast('Not saved to the server'));
+  }
+  function dropRecord(w) { if (S.set.autosync && canWrite()) authCall('records_delete', { word: w }).catch(() => { /* offline */ }); }
+  const ROLE_TEXT = { admin: 'Admin: everything, including adding and managing users.', editor: 'Editor: can save and change records on the server.', viewer: 'Viewer: can sign in and read records, but not change them.' };
+
+  async function showAccount() {
+    S.view = 'account';
+    const page = h('article', { class: 'page paper' }, h('h1', { text: 'Account and users' }));
+    setView(page);
+    page.append(h('p', { class: 'note', text: 'Checking the server\u2026' }));
+    $('#rightTitle').textContent = 'Thesaurus';
+    syncRibbon(); updateStatus();
+    const st = await authRefresh();
+    const draw = () => { if (S.view === 'account') showAccountPage(); };
+    showAccountPage();
+
+    function field(label, id, type, ph) { return h('label', null, label, h('input', { id, type: type || 'text', placeholder: ph || '', autocomplete: type === 'password' ? 'new-password' : 'off' })); }
+    function val(id) { const el = $('#' + id); return el ? el.value : ''; }
+    async function run(action, body, ok) { const j = await authCall(action, body); if (!j.ok) { toast(j.error || 'That did not work'); return j; } if (ok) ok(j); await authRefresh(); draw(); return j; }
+
+    function showAccountPage() {
+      const st = AUTH.st || {};
+      const p = h('article', { class: 'page paper' }, h('h1', { text: 'Account and users' }));
+      p.append(h('p', { class: 'note', text: 'Accounts live in the server database. They let you save your own entries on the server, and let other people sign in with limited permissions. Everything works without an account; the dictionary itself needs no sign-in.' }));
+      if (!st.ok || !st.available) {
+        p.append(h('p', { class: 'empty', text: st.reason || 'Accounts are not available here.' }), h('p', { class: 'note', text: 'They need the server database (Data \u203a Server database). The database user must be allowed to create tables.' }));
+      } else if (st.claimable) {
+        p.append(h('h2', { text: 'Claim the admin account' }),
+          h('p', { class: 'note', text: 'Nobody has claimed this library yet. Whoever completes this form becomes the admin, so first read the claim code from the file ' + (st.claimFile || 'librarycraft.claim.php') + ' in the LibraryCraft folder on the server. It cannot be read in a browser, only by someone who can open the server\u2019s files.' }),
+          st.claimCodeReady === false ? h('p', { class: 'empty', text: 'The server could not create the claim file. Make the LibraryCraft folder writable and reload.' }) : null,
+          h('form', { class: 'form', onsubmit: ev => { ev.preventDefault();
+            if (val('acPw') !== val('acPw2')) { toast('The two passwords differ'); return; }
+            run('claim', { username: val('acUser'), email: val('acEmail'), password: val('acPw'), code: val('acCode') }, () => toast('You are the admin')); } },
+            field('User name', 'acUser'), field('Email address', 'acEmail', 'email'), field('Password (at least ' + (st.minPassword || 10) + ' characters)', 'acPw', 'password'), field('Repeat the password', 'acPw2', 'password'), field('Claim code', 'acCode', 'text', 'XXXX-XXXX'),
+            h('div', { class: 'count' }, h('button', { class: 'btn', type: 'submit', text: 'Claim admin' }))));
+      } else if (!st.signed) {
+        p.append(h('h2', { text: 'Sign in' }),
+          h('form', { class: 'form', onsubmit: ev => { ev.preventDefault(); run('login', { username: val('acUser'), password: val('acPw') }, j => toast('Signed in as ' + j.user.username)); } },
+            field('User name or email', 'acUser'), field('Password', 'acPw', 'password'), h('div', { class: 'count' }, h('button', { class: 'btn', type: 'submit', text: 'Sign in' }))),
+          h('details', null, h('summary', { text: 'Forgot the password?' }),
+            h('p', { class: 'note', text: 'A reset needs proof that you control the server. On the server, create an empty file named ' + st.resetFile + ' in the LibraryCraft folder. It works for ' + 30 + ' minutes and is deleted after one use. Then fill in this form.' }),
+            h('p', { class: 'note', text: st.resetReady ? 'The reset file is there. You can reset now.' : 'The reset file is not there yet.' }),
+            h('form', { class: 'form', onsubmit: ev => { ev.preventDefault(); run('reset_apply', { username: val('rsUser'), password: val('rsPw') }, () => toast('Password changed. Sign in with it.')); } },
+              field('User name or email of the account', 'rsUser'), field('New password', 'rsPw', 'password'), h('div', { class: 'count' }, h('button', { class: 'btn', type: 'submit', text: 'Reset password' })))));
+      } else {
+        const u = st.user;
+        p.append(h('div', { class: 'rcard' }, h('div', { style: 'flex:1' }, h('h3', { text: u.username }), h('p', { text: u.email + ' \u00b7 ' + u.role }), h('p', { class: 'note', text: ROLE_TEXT[u.role] || '' })),
+          h('button', { class: 'chip', type: 'button', text: 'Sign out', onclick: () => run('logout', {}, () => { AUTH.csrf = ''; toast('Signed out'); }) })));
+        // records
+        const nLocal = Object.keys(S.user).length;
+        const auto = h('input', { type: 'checkbox', id: 'acAuto' }); auto.checked = !!S.set.autosync; auto.disabled = !canWrite();
+        auto.addEventListener('change', () => { S.set.autosync = auto.checked; saveSet(); });
+        p.append(h('h2', { text: 'My records on the server' }),
+          h('p', { class: 'note', text: 'You have ' + nLocal + ' records in this browser. ' + (canWrite() ? 'Save them to the server so they are not lost, or load what others saved.' : 'Your account can read records but not change them.') }),
+          h('div', { class: 'count' },
+            h('button', { class: 'btn', type: 'button', text: 'Save mine to the server', disabled: !canWrite() || !nLocal, onclick: async () => { const j = await authCall('records_put', { records: S.user }); toast(j.ok ? j.saved + ' records saved to the server' : (j.error || 'Not saved')); } }), ' ',
+            h('button', { class: 'chip', type: 'button', text: 'Load from the server', onclick: async () => {
+              const j = await authCall('records_get'); if (!j.ok) { toast(j.error || 'Could not load'); return; }
+              let n = 0; Object.keys(j.records).forEach(w => { const r = j.records[w], mine = S.user[w]; if (!mine || (+r.t || 0) > (+mine.t || 0)) { S.user[w] = r; n++; } });
+              saveUser(); toast(n + ' records loaded from the server'); draw(); } })),
+          h('label', { class: 'check' }, auto, ' Save to the server automatically whenever I save a record here'));
+        // password
+        p.append(h('h2', { text: 'Change my password' }),
+          h('form', { class: 'form', onsubmit: ev => { ev.preventDefault(); if (val('cpNew') !== val('cpNew2')) { toast('The two new passwords differ'); return; } run('change_password', { current: val('cpOld'), password: val('cpNew') }, () => toast('Password changed')); } },
+            field('Current password', 'cpOld', 'password'), field('New password', 'cpNew', 'password'), field('Repeat the new password', 'cpNew2', 'password'), h('div', { class: 'count' }, h('button', { class: 'btn', type: 'submit', text: 'Change password' }))));
+        if (u.role === 'admin') {
+          const box = h('div', null, h('p', { class: 'note', text: 'Loading users\u2026' }));
+          p.append(h('h2', { text: 'Users and permissions' }), h('div', null, Object.keys(ROLE_TEXT).map(k => h('p', { class: 'note', text: ROLE_TEXT[k] }))), box);
+          authCall('user_list').then(j => {
+            if (!j.ok) { box.replaceChildren(h('p', { class: 'empty', text: j.error || 'Could not list users' })); return; }
+            const roleSel = (cur, id) => { const s = h('select', { id, 'aria-label': 'Role' }, ['admin', 'editor', 'viewer'].map(r => h('option', { value: r, text: r }))); s.value = cur; return s; };
+            const rows = j.users.map(x => {
+              const sel = roleSel(x.role); sel.addEventListener('change', () => run('user_update', { id: x.id, role: sel.value }, () => toast('Role changed')));
+              const act = h('input', { type: 'checkbox', 'aria-label': 'Active' }); act.checked = x.active; act.addEventListener('change', () => run('user_update', { id: x.id, active: act.checked }, () => toast(act.checked ? 'Enabled' : 'Disabled')));
+              return h('tr', null, h('td', { text: x.username }), h('td', { text: x.email }), h('td', null, sel), h('td', null, act),
+                h('td', { text: x.lastLogin ? new Date(x.lastLogin * 1000).toLocaleDateString() : 'never' }),
+                h('td', { style: 'white-space:nowrap' },
+                  h('button', { class: 'chip', type: 'button', text: 'Set password', onclick: () => { const pw = prompt('New password for ' + x.username + ' (at least ' + (st.minPassword || 10) + ' characters)'); if (pw) run('user_update', { id: x.id, password: pw }, () => toast('Password set')); } }), ' ',
+                  h('button', { class: 'chip', type: 'button', text: 'Delete', disabled: x.id === u.id, onclick: () => { if (confirm('Delete the account ' + x.username + '?')) run('user_delete', { id: x.id }, () => toast('Deleted')); } })));
+            });
+            box.replaceChildren(h('table', { class: 'rtable' }, h('thead', null, h('tr', null, ['User', 'Email', 'Role', 'Active', 'Last sign-in', ''].map(t => h('th', { text: t })))), h('tbody', null, rows)),
+              h('h3', { text: 'Add a user' }),
+              h('form', { class: 'form', onsubmit: ev => { ev.preventDefault(); run('user_create', { username: val('nuUser'), email: val('nuEmail'), password: val('nuPw'), role: val('nuRole') }, () => toast('User added')); } },
+                h('div', { class: 'row' }, field('User name', 'nuUser'), field('Email address', 'nuEmail', 'email')),
+                h('div', { class: 'row' }, field('Password', 'nuPw', 'password'), h('label', null, 'Role', roleSel('viewer', 'nuRole'))),
+                h('div', { class: 'count' }, h('button', { class: 'btn', type: 'submit', text: 'Add user' }))));
+          }).catch(() => box.replaceChildren(h('p', { class: 'empty', text: 'Could not list users' })));
+        }
+      }
+      setView(p);
+      syncRibbon();
+    }
   }
 
   // ---------------------------------------------------------------- fill in: add words, work through gaps, bulk entry
@@ -936,7 +1050,7 @@
           ['syn', 'ant'].forEach(k => { if ((!m[k] || !m[k].length) && rec[k].length) { m[k] = rec[k]; ch = true; } });
           if (ch) { S.user[word] = m; merged++; } else kept++;
         });
-        saveUser(); toast(added + ' added, ' + merged + ' updated, ' + kept + ' unchanged'); F.bulk = ''; showFill();
+        saveUser(); pushRecords(items.map(x => x.word)); toast(added + ' added, ' + merged + ' updated, ' + kept + ' unchanged'); F.bulk = ''; showFill();
       };
       const listName = h('input', { type: 'text', placeholder: 'List name', id: 'bulkList', 'aria-label': 'List name' });
       const listWords = h('textarea', { rows: '4', placeholder: 'Words for the list, one per line or separated by commas', 'aria-label': 'Words for the list' });
@@ -955,7 +1069,7 @@
       if (keys.length) page.append(h('table', { class: 'rtable' }, h('tbody', null, keys.slice(0, 1000).map(w => { const r = S.user[w];
         return h('tr', null, h('td', { text: w }), h('td', { text: ((r.pos ? r.pos + ': ' : '') + (r.def || (r.syn || []).join(', ') || r.note || '')).slice(0, 160) }),
           h('td', { style: 'white-space:nowrap' }, h('button', { class: 'chip', type: 'button', text: 'Edit', onclick: () => { F.mode = 'add'; F.word = w; showFill(); } }), ' ',
-            h('button', { class: 'chip', type: 'button', text: 'Delete', onclick: () => { if (confirm('Delete your record for \u201c' + w + '\u201d?')) { delete S.user[w]; saveUser(); showFill(); } } }))); }))));
+            h('button', { class: 'chip', type: 'button', text: 'Delete', onclick: () => { if (confirm('Delete your record for \u201c' + w + '\u201d?')) { delete S.user[w]; saveUser(); dropRecord(w); showFill(); } } }))); }))));
     }
     setView(page);
     const modes = h('div', { class: 'sg', role: 'group', 'aria-label': 'Fill-in mode' }, h('span', { class: 'sl', text: 'Mode' }),
@@ -1282,6 +1396,7 @@
     ],
     data: [
       ['My records', [{ act: 'exportUser', icon: '⬇', label: 'Export JSON' }, { act: 'exportUserSql', icon: '🗎', label: 'Export SQL' }, { act: 'importUser', icon: '⬆', label: 'Import' }]],
+      ['Server', [{ act: 'account', icon: '👤', label: 'Account & users', tip: 'Claim the admin account, sign in, manage users and save your records on the server' }]],
       ['Data', [{ act: 'dataView', icon: '🗄', label: 'Data source', tip: 'Built-in files or a server database' }, { act: 'about', icon: 'ℹ', label: 'Sources & licences' }]]
     ]
   };
@@ -1376,6 +1491,7 @@
     editRec() { if (!S.word || S.view !== 'entry') return; S.editing = S.word; renderEntry(S.entry); const f = $('.uform'); if (f) f.scrollIntoView({ block: 'center' }); },
     exportUserSql() { download('librarycraft-my-records.sql', userSql(), 'text/plain'); },
     fillMode(btn, k) { S.fill.mode = k; showFill(); },
+    account() { setTab('data'); showAccount(); },
     exportUser() { download('librarycraft-my-records.json', JSON.stringify(S.user, null, 1), 'application/json'); },
     importUser() {
       const i = h('input', { type: 'file', accept: '.json', onchange: async () => {
