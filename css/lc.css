@@ -109,7 +109,7 @@ body.no-left #left,body.no-right #right{display:none}
 .wl .dots{margin-left:auto}
 .dots{display:inline-flex;gap:3px}
 .dots i{width:7px;height:7px;border-radius:50%;display:inline-block}
-.d-m{background:var(--src-m)}.d-w{background:var(--src-w)}.d-o{background:var(--src-o)}.d-t{background:var(--src-t)}.d-g{background:var(--src-g)}.d-l{background:var(--src-l)}
+.d-m{background:var(--src-m)}.d-w{background:var(--src-w)}.d-o{background:var(--src-o)}.d-t{background:var(--src-t)}.d-g{background:var(--src-g)}.d-l{background:var(--src-l)}.d-r{background:var(--src-m)}
 .lh{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:12px 8px 4px;display:flex;align-items:center;gap:6px}
 .lh .grow{flex:1}
 .lh button{border:0;background:transparent;color:var(--link);font-size:.78rem;padding:0 4px;text-decoration:underline}

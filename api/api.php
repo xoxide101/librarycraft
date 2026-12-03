@@ -32,7 +32,12 @@ try {
 } catch (Throwable $e) {
     // Never echo the exception: it can contain the DSN or credentials.
     error_log('LibraryCraft API: database connection failed');
-    out(['error' => 'database unavailable'], 503);
+    $res = ['error' => 'database unavailable'];
+    if (!empty($cfg['debug'])) {
+        $res['debug'] = str_replace((string)($cfg['pass'] ?? "\0"), '***', $e->getMessage());
+        $res['drivers'] = PDO::getAvailableDrivers();
+    }
+    out($res, 503);
 }
 
 function all(PDO $pdo, string $sql, array $args = []): array {
@@ -80,8 +85,10 @@ try {
         if ($head[0][0] !== '') $e['h'] = $head[0][0];
         $x = all($pdo, 'SELECT wtype, def FROM webster WHERE word = ?', [$w]); if ($x) $e['w'] = $x;
         $x = all($pdo, 'SELECT def, etym FROM oxford WHERE word = ?', [$w]); if ($x) $e['o'] = $x;
-        $x = all($pdo, 'SELECT pos, synonyms, gloss FROM senses WHERE word = ? ORDER BY sense', [$w]);
-        if ($x) $e['t'] = array_map(fn($r) => [$r[0], split_tabs($r[1]), split_tabs($r[2])], $x);
+        $x = all($pdo, 'SELECT pos, synonyms, gloss, ant FROM senses WHERE word = ? ORDER BY sense', [$w]);
+        if ($x) $e['t'] = array_map(fn($r) => array_merge([$r[0], split_tabs($r[1]), split_tabs($r[2])], $r[3] !== '' ? [split_tabs($r[3])] : []), $x);
+        $x = all($pdo, 'SELECT pos, synonyms, ant FROM roget WHERE word = ?', [$w]);
+        if ($x) $e['r'] = array_map(fn($r) => [$r[0], split_tabs($r[1]), split_tabs($r[2])], $x);
         $x = all($pdo, 'SELECT def FROM modern WHERE word = ?', [$w]); if ($x) $e['g'] = array_column($x, 0);
         foreach (all($pdo, 'SELECT kind, terms FROM moby WHERE word = ?', [$w]) as [$kind, $terms]) $e[$kind === 'root' ? 'm' : 'mr'] = split_tabs($terms);
         $l = [];

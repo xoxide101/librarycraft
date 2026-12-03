@@ -18,7 +18,7 @@ SRC = HERE.parent / 'sources'
 OUT = HERE.parent / 'data'
 MAX_SHARD = 700_000          # bytes; bigger prefixes are split one letter deeper
 
-FLAG = {'w': 1, 'o': 2, 't': 4, 'g': 8, 'l': 16, 'm': 32}   # webster, oxford, wordnet, modern terms, lists, moby thesaurus
+FLAG = {'w': 1, 'o': 2, 't': 4, 'g': 8, 'l': 16, 'm': 32, 'r': 64}   # webster, oxford, wordnet, modern terms, lists, moby thesaurus
 
 
 def norm(w):
@@ -76,6 +76,69 @@ def load_webster():
 
 # ---------------------------------------------------------------- WordNet (thesaurus)
 POS = {'noun': 'n', 'verb': 'v', 'adj': 'a', 'adv': 'r'}
+
+
+def load_wordnet31():
+    """WordNet 3.1 straight from its dict files: synonyms, adjective clusters (similar-to) and antonyms."""
+    d = SRC / 'oewn2025' if (SRC / 'oewn2025').is_dir() else SRC / 'wordnet31'
+    pos_of = {'noun': 'n', 'verb': 'v', 'adj': 'a', 'adv': 'r'}
+    syn = {}
+    for fn, p in pos_of.items():
+        with open(d / ('data.' + fn), encoding='utf8') as f:
+            for line in f:
+                if line.startswith('  ') or not line.strip():
+                    continue
+                head, _, gloss = line.partition(' | ')
+                t = head.split()
+                cnt = int(t[3], 16)
+                words = [re.sub(r'\((?:a|p|ip)\)$', '', t[4 + 2 * i]).replace('_', ' ') for i in range(cnt)]
+                i = 4 + 2 * cnt
+                ptrs = []
+                for _ in range(int(t[i])):
+                    ptrs.append(t[i + 1:i + 5])
+                    i += 4
+                syn[(p, t[0])] = (words, ptrs, gloss.strip())
+
+    def ants(words, ptrs):
+        out = []
+        for sym, off, pp, st in ptrs:
+            if sym == '!' and st != '0000':
+                tw = syn.get((pp, off))
+                if tw:
+                    out.append(tw[0][int(st[2:], 16) - 1])
+        return out
+
+    n = 0
+    for fn, p in pos_of.items():
+        with open(d / ('index.' + fn), encoding='utf8') as f:
+            for line in f:
+                if line.startswith('  ') or not line.strip():
+                    continue
+                t = line.split()
+                lemma, pcnt = t[0].replace('_', ' '), int(t[3])
+                offs = t[6 + pcnt:]
+                key = norm(lemma)
+                if not key:
+                    continue
+                for off in offs:
+                    words, ptrs, gloss = syn[(p, off)]
+                    sy = list(words)
+                    an = ants(words, ptrs)
+                    if p == 'a':
+                        for sym, o2, pp, st in ptrs:
+                            if sym == '&' and (pp, o2) in syn:
+                                hw, hp, _g = syn[(pp, o2)]
+                                sy += hw
+                                an += ants(hw, hp)
+                    sy = [w for w in dict.fromkeys(sy)]
+                    an = [w for w in dict.fromkeys(an)]
+                    desc = re.split(r';\s+(?=")', gloss)
+                    s = [p, sy, [x.strip() for x in desc if x.strip()]]
+                    if an:
+                        s.append(an)
+                    E(key).setdefault('t', []).append(s)
+                    n += 1
+    return n
 
 
 def load_wordnet():
@@ -314,10 +377,11 @@ def write_sqlite(words):
     CREATE TABLE words(word TEXT PRIMARY KEY, head TEXT, flags INTEGER);
     CREATE TABLE webster(word TEXT, wtype TEXT, def TEXT);
     CREATE TABLE oxford(word TEXT, def TEXT, etym TEXT);
-    CREATE TABLE senses(word TEXT, sense INTEGER, pos TEXT, synonyms TEXT, gloss TEXT);
+    CREATE TABLE senses(word TEXT, sense INTEGER, pos TEXT, synonyms TEXT, gloss TEXT, ant TEXT);
     CREATE TABLE modern(word TEXT, def TEXT);
     CREATE TABLE wordlists(word TEXT, list TEXT, level TEXT);
     CREATE TABLE moby(word TEXT, kind TEXT, terms TEXT);
+    CREATE TABLE roget(word TEXT, pos TEXT, synonyms TEXT, ant TEXT);
     ''')
     for w in words:
         e = entries[w]
@@ -326,8 +390,10 @@ def write_sqlite(words):
             db.execute('insert into webster values(?,?,?)', (w, t, d))
         for d, et in e.get('o', []):
             db.execute('insert into oxford values(?,?,?)', (w, d, et))
-        for i, (pos, syn, desc) in enumerate(e.get('t', [])):
-            db.execute('insert into senses values(?,?,?,?,?)', (w, i, pos, '\t'.join(syn), '\t'.join(desc)))
+        for i, s in enumerate(e.get('t', [])):
+            db.execute('insert into senses values(?,?,?,?,?,?)', (w, i, s[0], '\t'.join(s[1]), '\t'.join(s[2]), '\t'.join(s[3]) if len(s) > 3 else ''))
+        for rs in e.get('r', []):
+            db.execute('insert into roget values(?,?,?,?)', (w, rs[0], '\t'.join(rs[1]), '\t'.join(rs[2])))
         for d in e.get('g', []):
             db.execute('insert into modern values(?,?)', (w, d))
         if e.get('m'):
@@ -338,7 +404,7 @@ def write_sqlite(words):
             db.execute('insert into wordlists values(?,?,?)', (w, lst, ','.join(lv) if isinstance(lv, list) else str(lv)))
     db.executescript('''
     CREATE INDEX i_webster ON webster(word); CREATE INDEX i_oxford ON oxford(word);
-    CREATE INDEX i_senses ON senses(word); CREATE INDEX i_modern ON modern(word); CREATE INDEX i_lists ON wordlists(word); CREATE INDEX i_moby ON moby(word);
+    CREATE INDEX i_senses ON senses(word); CREATE INDEX i_modern ON modern(word); CREATE INDEX i_lists ON wordlists(word); CREATE INDEX i_moby ON moby(word); CREATE INDEX i_roget ON roget(word);
     ''')
     db.commit()
     db.execute('VACUUM')
@@ -358,25 +424,27 @@ def write_mariadb(words):
     wr('words.csv', ((w, entries[w].get('h', ''), flag_of(entries[w])) for w in words))
     wr('webster.csv', ((w, t, x) for w in words for t, x in entries[w].get('w', [])))
     wr('oxford.csv', ((w, x, et) for w in words for x, et in entries[w].get('o', [])))
-    wr('senses.csv', ((w, i, p, '\t'.join(s), '\t'.join(g)) for w in words for i, (p, s, g) in enumerate(entries[w].get('t', []))))
+    wr('senses.csv', ((w, i, p, '\t'.join(s), '\t'.join(g), '\t'.join(a[0]) if a else '') for w in words for i, (p, s, g, *a) in enumerate(entries[w].get('t', []))))
     wr('modern.csv', ((w, x) for w in words for x in entries[w].get('g', [])))
+    wr('roget.csv', ((w, p, '\t'.join(s), '\t'.join(a)) for w in words for p, s, a in entries[w].get('r', [])))
     wr('moby.csv', [(w, k, '\t'.join(entries[w][f])) for w in words for k, f in (('root', 'm'), ('rev', 'mr')) if entries[w].get(f)])
     wr('wordlists.csv', ((w, k, ','.join(v) if isinstance(v, list) else v) for w in words for k, v in entries[w].get('l', {}).items()))
     (d / 'schema.sql').write_text('''-- LibraryCraft schema for MariaDB / MySQL (utf8mb4). Import with import.sh or import.ps1.
 CREATE DATABASE IF NOT EXISTS librarycraft CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
 USE librarycraft;
-DROP TABLE IF EXISTS words, webster, oxford, senses, modern, wordlists, moby;
+DROP TABLE IF EXISTS words, webster, oxford, senses, modern, wordlists, moby, roget;
 CREATE TABLE words(word VARCHAR(191) NOT NULL PRIMARY KEY, head VARCHAR(191) NOT NULL DEFAULT '', flags TINYINT UNSIGNED NOT NULL DEFAULT 0) ENGINE=InnoDB;
 CREATE TABLE webster(word VARCHAR(191) NOT NULL, wtype VARCHAR(64) NOT NULL, def MEDIUMTEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
 CREATE TABLE oxford(word VARCHAR(191) NOT NULL, def TEXT NOT NULL, etym TEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
-CREATE TABLE senses(word VARCHAR(191) NOT NULL, sense INT NOT NULL, pos CHAR(1) NOT NULL, synonyms MEDIUMTEXT NOT NULL, gloss MEDIUMTEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
+CREATE TABLE senses(word VARCHAR(191) NOT NULL, sense INT NOT NULL, pos CHAR(1) NOT NULL, synonyms MEDIUMTEXT NOT NULL, gloss MEDIUMTEXT NOT NULL, ant MEDIUMTEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
 CREATE TABLE modern(word VARCHAR(191) NOT NULL, def TEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
 CREATE TABLE wordlists(word VARCHAR(191) NOT NULL, list VARCHAR(8) NOT NULL, level VARCHAR(32) NOT NULL, KEY(word), KEY(list)) ENGINE=InnoDB;
 CREATE TABLE moby(word VARCHAR(191) NOT NULL, kind VARCHAR(4) NOT NULL, terms MEDIUMTEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
+CREATE TABLE roget(word VARCHAR(191) NOT NULL, pos CHAR(1) NOT NULL, synonyms MEDIUMTEXT NOT NULL, ant MEDIUMTEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
 ''', encoding='utf8')
     load = ''.join(
         "LOAD DATA LOCAL INFILE '%s.csv' INTO TABLE %s CHARACTER SET utf8mb4 FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '\"' ESCAPED BY '\\\\' LINES TERMINATED BY '\\n';\n" % (t, t)
-        for t in ('words', 'webster', 'oxford', 'senses', 'modern', 'wordlists', 'moby'))
+        for t in ('words', 'webster', 'oxford', 'senses', 'modern', 'wordlists', 'moby', 'roget'))
     (d / 'load.sql').write_text('USE librarycraft;\n' + load, encoding='utf8')
     (d / 'import.sh').write_text('#!/bin/sh\n# Usage: ./import.sh [mysql options, e.g. -h HOST -u USER -p]\ncd "$(dirname "$0")"\nmysql --local-infile=1 "$@" < schema.sql && mysql --local-infile=1 "$@" < load.sql\n', encoding='utf8')
     (d / 'import.ps1').write_text('# Usage: .\\import.ps1 -h HOST -u USER -p   (needs the mysql / mariadb client on PATH)\nSet-Location $PSScriptRoot\nGet-Content schema.sql -Raw | mysql --local-infile=1 @args\nGet-Content load.sql -Raw | mysql --local-infile=1 @args\n', encoding='utf8')
@@ -387,10 +455,18 @@ def main():
     OUT.mkdir(exist_ok=True)
     stats = {}
     stats['webster'] = load_webster(); print('webster definitions', stats['webster'])
-    stats['wordnet'] = load_wordnet(); print('wordnet senses', stats['wordnet'])
+    stats['wordnet'] = load_wordnet31(); print('wordnet senses', stats['wordnet'])
     stats['oxford'] = load_oxford(); print('oxford entries', stats['oxford'])
     stats['modern'] = load_modern(); print('modern terms', stats['modern'])
     stats['moby'] = load_moby(); print('moby roots', stats['moby'])
+    if (SRC / 'roget.pdf').exists():
+        import roget
+        rg = roget.parse(str(SRC / 'roget.pdf'), set(entries))
+        for w, senses in rg.items():
+            k = norm(w)
+            if k:
+                E(k).setdefault('r', []).extend(senses)
+        stats['roget'] = len(rg); print('roget headwords', len(rg))
     try:
         stats['lists'], miss = load_lists(); print('word lists', stats['lists'], 'unmatched level lines', dict(miss))
     except ImportError:

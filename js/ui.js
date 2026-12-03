@@ -40,7 +40,7 @@
   }
 
   // ---------------------------------------------------------------- state
-  const DEFAULTS = { theme: 'auto', zoom: 100, width: 'normal', src: { o: 1, t: 1, w: 1, g: 1 }, ety: true, ex: true, gl: true, flat: false, posf: 'all', tsrc: { t: 1, m: 1 }, left: true, right: true, tab: 'home', seg: 'near', font: 'serif' };
+  const DEFAULTS = { theme: 'auto', zoom: 100, width: 'normal', src: { o: 1, t: 1, w: 1, g: 1 }, ety: true, ex: true, gl: true, flat: false, posf: 'all', tsrc: { t: 1, m: 1, r: 1 }, left: true, right: true, tab: 'home', seg: 'near', font: 'serif' };
   const S = {
     set: Object.assign({}, DEFAULTS, store.get('settings', {})),
     word: null, entry: null, view: 'start',
@@ -316,6 +316,7 @@
     const out = [];
     const add = x => { if (x && x !== e.word && !out.includes(x)) out.push(x); };
     if (S.set.tsrc.t) (e.t || []).forEach(s => s[1].forEach(add));
+    if (S.set.tsrc.r) (e.r || []).forEach(s => s[1].forEach(add));
     if (S.set.tsrc.m) mobyTerms(e).forEach(add);
     return out;
   }
@@ -338,6 +339,15 @@
             h('button', { class: 'cp', type: 'button', text: 'Copy', onclick: () => copyText(s.syn.join(', '), 'Synonyms copied') })),
           h('div', { class: 'gl', text: sentence(s.gloss) }), chips(s.syn))));
       }
+      if (ts.r) {
+        const rs = (e.r || []).filter(s => s[1].length && (S.set.posf === 'all' || s[0] === S.set.posf));
+        if (rs.length) {
+          body.append(h('div', { class: 'lh' }, h('i', { class: 'dots' }, h('i', { class: 'd-r' })), 'Roget\u2019s 21st Century Thesaurus'));
+          rs.forEach((s, i) => body.append(h('div', { class: 'sense' },
+            h('header', null, h('span', { class: 'pos', text: POS[s[0]] }), h('span', { class: 'n', text: 'group ' + (i + 1) }),
+              h('button', { class: 'cp', type: 'button', text: 'Copy', onclick: () => copyText(s[1].join(', '), 'Synonyms copied') })), chips(s[1]))));
+        }
+      }
       if (moby.length) {
         const LIM = 60, wrap = h('div', null), first = chips(moby.slice(0, LIM));
         wrap.append(first);
@@ -350,8 +360,13 @@
       }
       if (rev.length) body.append(h('div', { class: 'lh' }, h('i', { class: 'dots' }, h('i', { class: 'd-m' })), 'Listed under'), chips(rev));
     }
+    const ant = [];
+    (e.t || []).forEach(s => { if (s[3] && (S.set.posf === 'all' || s[0] === S.set.posf)) s[3].forEach(x => { if (x !== e.word && !ant.includes(x)) ant.push(x); }); });
+    (e.r || []).forEach(s => { if (ts.r && s[2] && (S.set.posf === 'all' || s[0] === S.set.posf)) s[2].forEach(x => { if (x !== e.word && !ant.includes(x)) ant.push(x); }); });
+    if (ant.length) body.append(h('div', { class: 'lh' }, h('i', { class: 'dots' }, h('i', { class: 'd-t' })), h('span', { text: 'Opposites (antonyms)' }), h('span', { class: 'grow' }),
+      h('button', { type: 'button', text: 'Copy', onclick: () => copyText(ant.join(', '), 'Antonyms copied') })), chips(ant));
     if (!body.children.length) body.append(h('p', { class: 'empty', text: (e.t && S.set.posf !== 'all') ? 'No synonyms for this part of speech.' : 'No synonyms found for this word. Try a related form of it.' }));
-    body.append(h('p', { class: 'empty', text: 'Click a word to look it up. Dashed words have no dictionary entry. Antonyms are not in the data yet.' }));
+    body.append(h('p', { class: 'empty', text: 'Click a word to look it up. Dashed words have no dictionary entry. ' }));
     box.replaceChildren(body);
   }
   // ---------------------------------------------------------------- left pane
@@ -606,7 +621,7 @@
       ['Part of speech', [['all', 'All', '∗'], ['n', 'Nouns', 'N'], ['v', 'Verbs', 'V'], ['a', 'Adjectives', 'Adj'], ['r', 'Adverbs', 'Adv']].map(([k, l, i]) => ({ act: 'posf', arg: k, icon: i, label: l, on: () => S.set.posf === k }))],
       ['Layout', [{ act: 'layout', arg: 'meaning', icon: '☰', label: 'By meaning', on: () => !S.set.flat }, { act: 'layout', arg: 'flat', icon: '⋯', label: 'One list', on: () => S.set.flat }]],
       ['Details', [{ act: 'gl', icon: '💡', label: 'Meanings', on: () => S.set.gl }, { act: 'copySyn', icon: '📋', label: 'Copy synonyms', dis: noWord }, { act: 'rightPane', icon: '▤', label: 'Pane', on: () => S.set.right }]],
-      ['Sources', [{ act: 'tsrc', arg: 't', dot: 't', label: 'WordNet', tip: 'Synonym sets with meanings', on: () => !!S.set.tsrc.t }, { act: 'tsrc', arg: 'm', dot: 'm', label: 'Moby', tip: 'Moby Thesaurus: about 2.5 million related words', on: () => !!S.set.tsrc.m }]]
+      ['Sources', [{ act: 'tsrc', arg: 't', dot: 't', label: 'WordNet', tip: 'Synonym sets with meanings', on: () => !!S.set.tsrc.t }, { act: 'tsrc', arg: 'r', dot: 'r', label: 'Roget', tip: 'Roget\u2019s 21st Century Thesaurus (private copy)', on: () => !!S.set.tsrc.r }, { act: 'tsrc', arg: 'm', dot: 'm', label: 'Moby', tip: 'Moby Thesaurus: about 2.5 million related words', on: () => !!S.set.tsrc.m }]]
     ],
     find: [
       ['Search type', [['pattern', 'Pattern', 'c?t'], ['starts', 'Starts with', 'ab…'], ['ends', 'Ends with', '…ing'], ['contains', 'Contains', '…x…'], ['anagram', 'Anagram', '⇄'], ['letters', 'From letters', '🔤']].map(([k, l, i]) => ({ act: 'findMode', arg: k, icon: i, label: l, on: () => S.view === 'find' && S.find.mode === k }))]
