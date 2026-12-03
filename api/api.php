@@ -57,10 +57,28 @@ try {
     }
 
     if ($action === 'index') {
-        $words = []; $flags = '';
+        // Streamed: the index has over a million words, so it is never held in memory as a whole.
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+        set_time_limit(300);
+        header('Content-Type: application/json; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: public, max-age=300');
+        if (function_exists('ob_gzhandler') && !ini_get('zlib.output_compression')) ob_start('ob_gzhandler');
+        $flush = function () { if (ob_get_level()) ob_flush(); flush(); };
+        $jf = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE;
+        echo '{"words":"';
         $st = $pdo->query('SELECT word, flags FROM words ORDER BY word');
-        while ($r = $st->fetch()) { $words[] = $r[0]; $flags .= chr(48 + (int)$r[1]); }
-        out(['words' => implode("\n", $words), 'flags' => $flags, 'splits' => [], 'stats' => ['words' => count($words)]], 200, 300);
+        $n = 0; $fl = '';
+        while ($r = $st->fetch(PDO::FETCH_NUM)) {
+            echo ($n ? '\n' : '') . substr(json_encode($r[0], $jf), 1, -1);
+            $cp = 48 + (int)$r[1];
+            $fl .= $cp < 128 ? chr($cp) : chr(0xC0 | ($cp >> 6)) . chr(0x80 | ($cp & 63));
+            if ((++$n & 8191) === 0) $flush();
+        }
+        $st->closeCursor();
+        echo '","flags":' . json_encode($fl, $jf);
+        echo ',"splits":[],"stats":{"words":' . $n . '}}';
+        exit;
     }
 
     if ($action === 'lists') {

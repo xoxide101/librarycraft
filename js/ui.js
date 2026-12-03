@@ -40,7 +40,7 @@
   }
 
   // ---------------------------------------------------------------- state
-  const DEFAULTS = { theme: 'auto', zoom: 100, width: 'normal', src: { u: 1, o: 1, t: 1, w: 1, g: 1, x: 1 }, ety: true, ex: true, gl: true, flat: false, posf: 'all', tsrc: { t: 1, m: 1, r: 1, x: 1 }, left: true, right: true, tab: 'home', seg: 'near', font: 'serif' };
+  const DEFAULTS = { theme: 'auto', zoom: 100, width: 'normal', src: { u: 1, s: 1, o: 1, t: 1, w: 1, g: 1, x: 1, r: 1, m: 1 }, ety: true, ex: true, gl: true, flat: false, posf: 'all', tsrc: { t: 1, m: 1, r: 1, x: 1 }, left: true, right: true, tab: 'home', seg: 'near', font: 'serif' };
   const S = {
     set: Object.assign({}, DEFAULTS, store.get('settings', {})),
     word: null, entry: null, view: 'start',
@@ -49,6 +49,7 @@
     user: store.get('user', {}),
     editing: null,
     browse: { l: 'A', t: 'all', s: 'all', p: 0 },
+    fill: { mode: 'queue', need: 'def', l: 'A', i: 0, word: '', bulk: '' },
     ref: { cat: 'chat', letter: '', group: -1, q: '', text: '', sel: null },
     find: { mode: 'pattern', q: '', min: '', max: '', common: true, list: '' },
     depth: 0, maxDepth: 0, closed: {}
@@ -67,9 +68,11 @@
     g: { name: 'Specialist terms', cls: 'g', blurb: 'technical and environmental terms' },
     x: { name: 'Wiktionary', cls: 'x', blurb: 'broad coverage: word forms, slang, technical senses (CC BY-SA)' },
     u: { name: 'My additions', cls: 'u', blurb: 'details you added yourself' },
-    s: { name: 'Slang & modern usage', cls: 's', blurb: 'from the Reference lists and Urban Dictionary' }
+    s: { name: 'Slang & modern usage', cls: 's', blurb: 'from the Reference lists and Urban Dictionary' },
+    r: { name: 'Roget\u2019s thesaurus', cls: 'r', blurb: 'groups of synonyms and opposites (private copy)' },
+    m: { name: 'Moby thesaurus', cls: 'm', blurb: 'related words (public domain)' }
   };
-  const SRC_ORDER = ['u', 'o', 't', 'w', 'g', 'x'];
+  const SRC_ORDER = ['u', 's', 'o', 't', 'w', 'x', 'g', 'r', 'm'];
   const XPOS = { n: 'noun', v: 'verb', a: 'adjective', r: 'adverb', p: 'phrase', x: 'other' };
   const POS = { n: 'noun', v: 'verb', a: 'adjective', r: 'adverb' };
   const WTYPE = {
@@ -166,7 +169,7 @@
     const cands = [q0];
     const sp = LC.stripPunct(q0);
     if (sp && sp !== q0) cands.push(sp);
-    let word = cands.find(c => LC.has(c)), note = null;
+    let word = cands.find(c => LC.has(c) || S.user[c]), note = null;
     if (!word) {
       for (const c of cands) { const st = LC.stemOf(c); if (st) { word = st; note = { kind: 'stem', from: c, to: st }; break; } }
     }
@@ -251,15 +254,19 @@
   }
 
   function section(key, count, body) {
-    const sec = h('section', { class: 'src' + (S.closed[key] ? ' closed' : ''), 'data-k': key });
-    const head = h('header', { role: 'button', tabindex: '0', 'aria-expanded': String(!S.closed[key]) },
-      h('i', { class: 'dot d-' + key }), h('h2', { text: SRC[key].name }), h('small', { text: count + (count === 1 ? ' entry' : ' entries') + ' · ' + SRC[key].blurb }), h('span', { class: 'chev', text: '▾' }));
-    const toggle = () => { S.closed[key] = !S.closed[key]; sec.classList.toggle('closed', S.closed[key]); head.setAttribute('aria-expanded', String(!S.closed[key])); };
+    const empty = count === 0;
+    let closed = empty ? true : !!S.closed[key];
+    const sec = h('section', { class: 'src' + (closed ? ' closed' : '') + (empty ? ' none' : ''), 'data-k': key });
+    const head = h('header', { role: 'button', tabindex: '0', 'aria-expanded': String(!closed) },
+      h('i', { class: 'dot d-' + key }), h('h2', { text: SRC[key].name }), h('small', { text: empty ? 'no entry' : count + (count === 1 ? ' entry' : ' entries') + ' · ' + SRC[key].blurb }), h('span', { class: 'chev', text: '▾' }));
+    const toggle = () => { closed = !closed; if (!empty) S.closed[key] = closed; sec.classList.toggle('closed', closed); head.setAttribute('aria-expanded', String(!closed)); };
     head.addEventListener('click', toggle);
     head.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(); } });
     sec.append(head, h('div', { class: 'body' }, body));
     return sec;
   }
+  const emptySection = k => section(k, 0, h('p', { class: 'empty', text: 'This source has no entry for the word.' }));
+  const slangPlaceholder = () => section('s', 0, h('p', { class: 'empty', text: 'Checking the Reference lists and Urban Dictionary\u2026' }));
   function defBlock(pos, num, text, extra) {
     return h('p', { class: 'def' }, num ? h('span', { class: 'n', text: num + '.' }) : null, pos ? h('span', { class: 'pos', text: pos + ' ' }) : null, linkify(text), extra);
   }
@@ -285,7 +292,9 @@
     }
     let shown = 0;
     SRC_ORDER.forEach(k => {
-      if (!S_[k] || !e[k] || !e[k].length) return;
+      if (!S_[k]) return;
+      if (k === 's') { page.append(slangPlaceholder()); return; }
+      if (!e[k] || !e[k].length) { page.append(emptySection(k)); return; }
       shown++;
       let body;
       if (k === 'o') {
@@ -327,6 +336,19 @@
             h('button', { class: 'chip', type: 'button', text: 'Delete', onclick: () => { if (confirm('Delete your details for \u201c' + word + '\u201d?')) { delete S.user[word]; saveUser(); lookup(word, { nav: false }); } } })));
           return wrap;
         });
+      } else if (k === 'r') {
+        body = e.r.map(([pos, syn, ant]) => {
+          const wrap = h('div', null, h('p', { class: 'pos', text: XPOS[pos] || pos }), chips(syn));
+          if (ant && ant.length) wrap.append(h('div', { class: 'etym' }, 'Opposites: ', chips(ant)));
+          return wrap;
+        });
+      } else if (k === 'm') {
+        const all = e.m || [];
+        const first = chips(all.slice(0, 120));
+        const wrap = h('div', null, first);
+        if (all.length > 120) wrap.append(h('div', { class: 'more' }, h('button', { type: 'button', text: 'Show all ' + all.length + ' related words', onclick: ev => { first.replaceWith(chips(all)); ev.currentTarget.remove(); } })));
+        if (e.mr && e.mr.length) wrap.append(h('div', { class: 'etym' }, 'Listed under: ', chips(e.mr)));
+        body = [wrap];
       } else if (k === 'x') {
         body = e.x.map(([pos, gl, syn, ant, ipa, et]) => {
           const wrap = h('div', null, h('p', { class: 'pos', text: (XPOS[pos] || pos) + (ipa ? '  ' + ipa : '') }));
@@ -362,12 +384,12 @@
     if (REF.urbanCounts && REF.urbanCounts[b]) {
       try { if (!URBAN[b]) await loadUrban(b); urban = (URBAN[b] || []).find(r => r[0].toLowerCase() === word); } catch (e) { /* shard missing: skip */ }
     }
-    if (S.word !== word || S.view !== 'entry' || !page.isConnected || (!rows.length && !urban)) return;
+    const ph = page.querySelector('section[data-k="s"]');
+    if (S.word !== word || S.view !== 'entry' || !page.isConnected || !ph) return;
+    if (!rows.length && !urban) { ph.querySelector('.body').replaceChildren(h('p', { class: 'empty', text: 'No slang, chat or computing entry found for this word.' })); return; }
     const body = rows.map(([c, m]) => h('p', { class: 'def' }, h('span', { class: 'n', text: c + ':' }), ' ' + m));
     if (urban) urban.slice(1).forEach((d, i) => body.push(h('p', { class: 'def' }, h('span', { class: 'n', text: 'Urban Dictionary' + (urban.length > 2 ? ' ' + (i + 1) : '') + ':' }), ' ' + d, i === urban.length - 2 ? h('span', { class: 'ex', text: 'User-written: may be crude or inaccurate.' }) : null)));
-    const sec = section('s', rows.length + (urban ? urban.length - 1 : 0), body);
-    const first = page.querySelector('section.src');
-    if (first) first.before(sec); else page.append(sec);
+    ph.replaceWith(section('s', rows.length + (urban ? urban.length - 1 : 0), body));
   }
 
   // ---------------------------------------------------------------- thesaurus pane
@@ -559,7 +581,8 @@
     openMenu(anchor, items);
   }
   // ---------------------------------------------------------------- complete a record yourself
-  function userEditor(word, fresh) {
+  const selectionText = () => (window.getSelection ? String(window.getSelection()) : '').replace(/\s+/g, ' ').trim();
+  function userEditor(word, fresh, after) {
     const r = S.user[word] || {};
     const pos = h('select', { id: 'uPos', 'aria-label': 'Part of speech' }, ['', 'noun', 'verb', 'adjective', 'adverb', 'phrase', 'other'].map(p => h('option', { value: p, text: p || '(part of speech)' })));
     pos.value = r.pos || '';
@@ -569,17 +592,26 @@
     const ex = h('input', { id: 'uEx', type: 'text', placeholder: 'Example sentence', 'aria-label': 'Example', value: r.ex || '' });
     const note = h('input', { id: 'uNote', type: 'text', placeholder: 'Note (origin, usage, where you met it)', 'aria-label': 'Note', value: r.note || '' });
     const list = s => s.split(',').map(x => LC.norm(x)).filter(Boolean);
+    const done = after || (() => lookup(word, { nav: false }));
     const save = () => {
       const rec = { pos: pos.value, def: def.value.trim(), syn: list(syn.value), ant: list(ant.value), ex: ex.value.trim(), note: note.value.trim(), t: Date.now() };
       if (!rec.def && !rec.syn.length && !rec.ant.length && !rec.note) { toast('Add a definition, synonyms or a note first'); return; }
-      S.user[word] = rec; saveUser(); S.editing = null; lookup(word, { nav: false }); toast('Saved to My additions');
+      S.user[word] = rec; saveUser(); S.editing = null; toast('Saved to My additions'); done(word);
     };
+    // Select text anywhere on the page, then send it into a field (mousedown is cancelled so the selection survives the click).
+    const put = (label, field, mode) => h('button', { class: 'chip', type: 'button', text: '\u2190 ' + label, title: 'Copy the text you have selected on the page into ' + label.toLowerCase(),
+      onmousedown: ev => ev.preventDefault(),
+      onclick: () => {
+        const t = selectionText(); if (!t) { toast('Select some text on the page first'); return; }
+        field.value = mode === 'append' && field.value.trim() ? field.value.replace(/[,\s]+$/, '') + ', ' + t : t;
+      } });
     return h('section', { class: 'uform' },
       h('h2', { text: fresh ? 'Complete this record' : 'Edit your details' }),
-      h('p', { class: 'note', text: fresh ? 'This word is in the library but has no definition yet. Add what you know and it becomes a complete record, kept in this browser (use Data \u203a Export my records to back it up).' : 'These details are stored in this browser and shown first on this word.' }),
+      h('p', { class: 'note', text: fresh ? 'Add what you know and the word becomes a complete record, kept in this browser (back it up from the Fill in tab or Data \u203a My records).' : 'These details are stored in this browser and shown first on this word.' }),
       h('div', { class: 'row' }, pos, ex), def, h('div', { class: 'row' }, syn, ant), note,
+      h('div', { class: 'count' }, h('span', { class: 'sl', text: 'Use selected text:' }), ' ', put('Definition', def), put('Example', ex), put('Synonyms', syn, 'append'), put('Antonyms', ant, 'append'), put('Note', note)),
       h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Save', onclick: save }), ' ',
-        S.editing === word || !fresh ? h('button', { class: 'chip', type: 'button', text: 'Cancel', onclick: () => { S.editing = null; renderEntry(S.entry); } }) : null));
+        !after ? h('button', { class: 'chip', type: 'button', text: 'Cancel', onclick: () => { S.editing = null; renderEntry(S.entry); } }) : null));
   }
 
   // ---------------------------------------------------------------- sub-bar (mini ribbon under the ribbon)
@@ -654,6 +686,137 @@
         slice.length ? [' \u00b7 ', h('button', { class: 'chip', type: 'button', text: 'Copy page', onclick: () => copyText(slice.join('\n'), 'Words copied') }), ' ', h('button', { class: 'chip', type: 'button', 'data-menu': '1', text: 'Add page to list \u25be', onclick: ev => addManyMenu(ev.currentTarget, slice) })] : null),
       pager(), slice.length ? h('div', { class: 'results' }, slice.map(w => h('button', { class: 'chip', type: 'button', 'data-w': w }, w, dots(LC.flagsOf(w))))) : h('p', { class: 'empty', text: 'Nothing here.' }), pager()));
     setSub(h('div', { style: 'display:contents' }, stat, types, letterGroup('Letter', counts, B.l, l => { B.l = l; B.p = 0; showBrowse(); })));
+    $('#rightTitle').textContent = 'Thesaurus';
+    syncRibbon(); updateStatus();
+  }
+
+  // ---------------------------------------------------------------- fill in: add words, work through gaps, bulk entry
+  const FILL_MODES = [['queue', 'Fill-in queue'], ['add', 'Add a word'], ['bulk', 'Bulk entry'], ['mine', 'My records']];
+  const FILL_NEED = [['def', 'Words with no definition'], ['syn', 'Defined words with no synonyms']];
+  const hasUserSyn = w => !!(S.user[w] && S.user[w].syn && S.user[w].syn.length);
+  const needsFill = (need, f, w) => need === 'def' ? !(f & DEF_MASK) && !hasUser(w) : !!(f & DEF_MASK) && !(f & SYN_MASK) && !hasUserSyn(w);
+  function fillList(F, ix, l) {
+    const cell = ix[l];
+    const out = [];
+    if (!cell) return out;
+    for (let j = 0; j < cell.words.length; j++) if (needsFill(F.need, cell.fl[j], cell.words[j])) out.push(cell.words[j]);
+    return out;
+  }
+  function parseBulk(text) {
+    const out = [];
+    const split = s => (s || '').split(/[;,]/).map(x => LC.norm(x)).filter(Boolean);
+    text.split(/\r?\n/).forEach(line => {
+      line = line.trim();
+      if (!line || line[0] === '#') return;
+      let word, pos = '', def = '', syn = [], ant = [];
+      if (line.indexOf('|') >= 0) {
+        const p = line.split('|').map(s => s.trim());
+        if (p.length === 2) { word = p[0]; def = p[1]; }
+        else { word = p[0]; pos = p[1]; def = p[2] || ''; syn = split(p[3]); ant = split(p[4]); }
+      } else {
+        const m = /^(.+?)\s+[-\u2013\u2014:]\s+(.+)$/.exec(line);
+        if (m) { word = m[1]; def = m[2]; } else word = line;
+      }
+      word = LC.norm(word);
+      if (word) out.push({ word, rec: { pos, def, syn, ant, ex: '', note: '', t: Date.now() } });
+    });
+    return out;
+  }
+  function userSql() {
+    const q = v => "'" + String(v == null ? '' : v).replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/\r?\n/g, '\\n') + "'";
+    const L = ['-- LibraryCraft: my records. Import into the LibraryCraft database (MariaDB / MySQL).',
+      'CREATE TABLE IF NOT EXISTS user_records(word VARCHAR(191) NOT NULL PRIMARY KEY, pos VARCHAR(16) NOT NULL DEFAULT \'\', def MEDIUMTEXT NOT NULL, syn MEDIUMTEXT NOT NULL, ant MEDIUMTEXT NOT NULL, ex TEXT NOT NULL, note TEXT NOT NULL, updated BIGINT NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;'];
+    Object.keys(S.user).sort().forEach(w => { const r = S.user[w]; L.push('REPLACE INTO user_records VALUES (' + [q(w), q(r.pos), q(r.def), q((r.syn || []).join('\t')), q((r.ant || []).join('\t')), q(r.ex), q(r.note), +r.t || 0].join(',') + ');'); });
+    return L.join('\n') + '\n';
+  }
+  function showFill() {
+    S.view = 'fill';
+    const F = S.fill, ix = browseIndex();
+    const page = h('article', { class: 'page paper' }, h('h1', { text: 'Fill in' }));
+    const nMine = Object.keys(S.user).length;
+    const lettersCounts = {};
+    if (F.mode === 'queue') LETTERS.forEach(l => { lettersCounts[l] = fillList(F, ix, l).length; });
+    const after = () => showFill();
+    if (F.mode === 'queue') {
+      const list = fillList(F, ix, F.l);
+      F.i = Math.min(Math.max(0, F.i), Math.max(0, list.length - 1));
+      page.append(h('p', { class: 'note', text: 'Work through words that still need details. Select text anywhere on this page (for example in a definition you found elsewhere) and use the \u201cUse selected text\u201d buttons to drop it into the form. Saved words leave the queue.' }));
+      page.append(h('div', { class: 'count' }, list.length.toLocaleString() + ' words left under ' + F.l + ' \u00b7 ' + FILL_NEED.find(n => n[0] === F.need)[1].toLowerCase() + ' \u00b7 ' + nMine.toLocaleString() + ' of your records so far'));
+      if (!list.length) page.append(h('p', { class: 'empty', text: 'Nothing left here. Pick another letter above.' }));
+      else {
+        const w = list[F.i];
+        const card = h('div', { class: 'rcard' }, h('div', { style: 'flex:1' }, h('h3', { text: w }), h('p', { class: 'note', text: (F.i + 1) + ' of ' + list.length })),
+          h('button', { class: 'chip', type: 'button', text: '\u25c0 Previous', disabled: F.i === 0, onclick: () => { F.i--; showFill(); } }),
+          h('button', { class: 'chip', type: 'button', text: 'Skip \u25b6', disabled: F.i >= list.length - 1, onclick: () => { F.i++; showFill(); } }),
+          h('button', { class: 'chip', type: 'button', text: 'Open entry', onclick: () => lookup(w) }));
+        page.append(card);
+        const forms = LC.baseForms(w).filter(b => b !== w && LC.has(b) && (LC.flagsOf(b) & DEF_MASK));
+        const hints = h('div', { class: 'note' });
+        if (forms.length) hints.append('Possibly a form of: ', forms.slice(0, 4).map(b => h('button', { class: 'chip', type: 'button', text: 'Use \u201cform of ' + b + '\u201d', onclick: () => { const d = $('#uDef'); d.value = 'Form of ' + b + '.'; } })));
+        if (F.need === 'syn') {
+          const ent = h('span', { text: ' Loading the current definition\u2026' }); hints.append(ent);
+          LC.entry(w).then(e => { const g = e && glanceLines(e)[0]; ent.textContent = g ? ' Current: ' + (g[0] ? g[0] + ' ' : '') + g[1] : ' No definition found.'; }).catch(() => { ent.textContent = ''; });
+        }
+        if (hints.childNodes.length) page.append(hints);
+        page.append(userEditor(w, F.need === 'def', after));
+      }
+    } else if (F.mode === 'add') {
+      const inp = h('input', { type: 'text', id: 'fillWord', placeholder: 'Word or phrase to add or complete', value: F.word || '', 'aria-label': 'Word or phrase', autocapitalize: 'off' });
+      const go = () => { F.word = LC.norm(inp.value); showFill(); };
+      page.append(h('p', { class: 'note', text: 'Add a word the library does not have, or complete any word yourself. It is stored in this browser and shown first on the word.' }),
+        h('form', { class: 'form', onsubmit: ev => { ev.preventDefault(); go(); } }, h('div', { class: 'row' }, inp, h('button', { class: 'btn', type: 'submit', text: 'Start' }))));
+      if (F.word) {
+        const known = LC.has(F.word);
+        page.append(h('p', { class: 'note', text: known ? '\u201c' + F.word + '\u201d is already in the library' + (LC.flagsOf(F.word) & DEF_MASK ? ' with a definition; your details will be added beside the others.' : ' without a definition.') : '\u201c' + F.word + '\u201d is new: it will be added as your own entry.' }),
+          userEditor(F.word, !(LC.flagsOf(F.word) & DEF_MASK), w => { F.word = ''; toast('Saved \u201c' + w + '\u201d'); showFill(); }));
+      }
+    } else if (F.mode === 'bulk') {
+      const ta = h('textarea', { rows: '9', id: 'bulkText', placeholder: 'rizz up | verb | to flirt with or charm someone | charm; flirt | ignore\nsalty - irritated, annoyed or bitter\njustaword', 'aria-label': 'Bulk entries' }); ta.value = F.bulk || '';
+      const over = h('input', { type: 'checkbox', id: 'bulkOver' });
+      const res = h('div', { class: 'count' });
+      const preview = () => { F.bulk = ta.value; const n = parseBulk(ta.value); res.textContent = n.length + ' entries recognised, ' + n.filter(x => x.rec.def).length + ' with a definition.'; };
+      const imp = () => {
+        F.bulk = ta.value; const items = parseBulk(ta.value); let added = 0, merged = 0, kept = 0;
+        items.forEach(({ word, rec }) => {
+          const old = S.user[word];
+          if (!old) { S.user[word] = rec; added++; return; }
+          if (over.checked) { S.user[word] = Object.assign({}, old, rec, { syn: rec.syn.length ? rec.syn : old.syn, ant: rec.ant.length ? rec.ant : old.ant }); merged++; return; }
+          const m = Object.assign({}, old); let ch = false;
+          ['pos', 'def', 'ex', 'note'].forEach(k => { if (!m[k] && rec[k]) { m[k] = rec[k]; ch = true; } });
+          ['syn', 'ant'].forEach(k => { if ((!m[k] || !m[k].length) && rec[k].length) { m[k] = rec[k]; ch = true; } });
+          if (ch) { S.user[word] = m; merged++; } else kept++;
+        });
+        saveUser(); toast(added + ' added, ' + merged + ' updated, ' + kept + ' unchanged'); F.bulk = ''; showFill();
+      };
+      const listName = h('input', { type: 'text', placeholder: 'List name', id: 'bulkList', 'aria-label': 'List name' });
+      const listWords = h('textarea', { rows: '4', placeholder: 'Words for the list, one per line or separated by commas', 'aria-label': 'Words for the list' });
+      page.append(h('p', { class: 'note', text: 'Fill in many words at once. One per line. Formats: \u201cword | part of speech | definition | synonyms ; separated | antonyms\u201d, or \u201cword | definition\u201d, or \u201cword - definition\u201d. A bare word just adds it to your records.' }),
+        ta, h('label', { class: 'check' }, over, ' Replace details I already have for these words'),
+        h('div', { class: 'count' }, h('button', { class: 'chip', type: 'button', text: 'Preview', onclick: preview }), ' ', h('button', { class: 'btn', type: 'button', text: 'Import entries', onclick: imp }), ' ', res),
+        h('h2', { text: 'Make a word list' }), h('p', { class: 'note', text: 'Paste words to create a list you can open from the left pane, export, or use with Find words.' }), listName, listWords,
+        h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Create list', onclick: () => {
+          const name = listName.value.trim(); const ws = Array.from(new Set(listWords.value.split(/[\n,;]+/).map(x => LC.norm(x)).filter(Boolean)));
+          if (!name || !ws.length) { toast('Give the list a name and some words'); return; }
+          S.lists[name] = Array.from(new Set((S.lists[name] || []).concat(ws))); saveLists(); renderLeft(); toast('List \u201c' + name + '\u201d now has ' + S.lists[name].length + ' words'); } })));
+    } else {
+      const keys = Object.keys(S.user).sort();
+      page.append(h('p', { class: 'note', text: nMine ? nMine + ' records, stored in this browser. Export them to keep a copy or to load them into the LibraryCraft database.' : 'No records yet. Use the queue, Add a word, or Bulk entry.' }),
+        h('div', { class: 'count' }, h('button', { class: 'chip', type: 'button', text: 'Export JSON', onclick: () => ACT.exportUser() }), ' ', h('button', { class: 'chip', type: 'button', text: 'Export SQL', onclick: () => ACT.exportUserSql() }), ' ', h('button', { class: 'chip', type: 'button', text: 'Import JSON', onclick: () => ACT.importUser() })));
+      if (keys.length) page.append(h('table', { class: 'rtable' }, h('tbody', null, keys.slice(0, 1000).map(w => { const r = S.user[w];
+        return h('tr', null, h('td', { text: w }), h('td', { text: ((r.pos ? r.pos + ': ' : '') + (r.def || (r.syn || []).join(', ') || r.note || '')).slice(0, 160) }),
+          h('td', { style: 'white-space:nowrap' }, h('button', { class: 'chip', type: 'button', text: 'Edit', onclick: () => { F.mode = 'add'; F.word = w; showFill(); } }), ' ',
+            h('button', { class: 'chip', type: 'button', text: 'Delete', onclick: () => { if (confirm('Delete your record for \u201c' + w + '\u201d?')) { delete S.user[w]; saveUser(); showFill(); } } }))); }))));
+    }
+    setView(page);
+    const modes = h('div', { class: 'sg', role: 'group', 'aria-label': 'Fill-in mode' }, h('span', { class: 'sl', text: 'Mode' }),
+      FILL_MODES.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(F.mode === k), text: l, onclick: () => { F.mode = k; showFill(); } })));
+    const parts = [modes];
+    if (F.mode === 'queue') {
+      parts.push(h('div', { class: 'sg', role: 'group', 'aria-label': 'What to fill' }, h('span', { class: 'sl', text: 'Fill' }),
+        FILL_NEED.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(F.need === k), text: l, onclick: () => { F.need = k; F.i = 0; showFill(); } }))));
+      parts.push(letterGroup('Letter', lettersCounts, F.l, l => { F.l = l; F.i = 0; showFill(); }));
+    }
+    setSub(h('div', { style: 'display:contents' }, parts));
     $('#rightTitle').textContent = 'Thesaurus';
     syncRibbon(); updateStatus();
   }
@@ -910,6 +1073,8 @@
       } else if (k === 'w') e.w.forEach(([ty, t]) => L.push(p((WTYPE[ty] || ty) + (ty ? ': ' : '') + t)));
       else if (k === 'x') e.x.forEach(([pos, gl]) => L.push(p((XPOS[pos] || pos) + ': ' + gl.join('; '))));
       else if (k === 'u') e.u.forEach(r => L.push(p((r.pos ? r.pos + ': ' : '') + r.def)));
+      else if (k === 'r') e.r.forEach(([pos, syn, ant]) => L.push(p((XPOS[pos] || pos) + ': ' + syn.join(', ') + (ant && ant.length ? ' (opposites: ' + ant.join(', ') + ')' : ''))));
+      else if (k === 'm') L.push(p(e.m.join(', ')));
       else e.g.forEach(t => L.push(p(t)));
     });
     const body = L.join(fmt === 'html' ? '\n' : '\n');
@@ -923,7 +1088,7 @@
   }
 
   // ---------------------------------------------------------------- ribbon
-  const srcItem = k => ({ act: 'src', arg: k, label: SRC[k].name.replace('Specialist terms', 'Specialist').replace("Webster's 1913", 'Webster 1913'), dot: k, tip: 'Show or hide ' + SRC[k].name, on: () => !!S.set.src[k] });
+  const srcItem = k => ({ act: 'src', arg: k, label: SRC[k].name.replace('Specialist terms', 'Specialist').replace('Slang & modern usage', 'Slang').replace('Roget\u2019s thesaurus', 'Roget').replace('Moby thesaurus', 'Moby').replace('Concise Oxford', 'Oxford').replace("Webster's 1913", 'Webster 1913'), dot: k, tip: 'Show or hide ' + SRC[k].name, on: () => !!S.set.src[k] });
   const RIBBON = {
     home: [
       ['Look up', [{ act: 'back', icon: '◀', label: 'Back', tip: 'Back (Alt+Left)', dis: () => S.depth <= 0 }, { act: 'fwd', icon: '▶', label: 'Forward', tip: 'Forward (Alt+Right)', dis: () => S.depth >= S.maxDepth },
@@ -948,6 +1113,10 @@
     browse: [
       ['Show', BROWSE_TYPES.map(([k, l], i) => ({ act: 'browseType', arg: k, icon: ['\u2211', 'Aa', 'a-b', '\u201c\u201d'][i], label: l.replace(' (hyphenated)', ''), on: () => S.view === 'browse' && S.browse.t === k }))]
     ],
+    fill: [
+      ['Fill in', FILL_MODES.map(([k, l], i) => ({ act: 'fillMode', arg: k, icon: ['✎', '➕', '☰', '★'][i], label: l, on: () => S.view === 'fill' && S.fill.mode === k }))],
+      ['My records', [{ act: 'exportUser', icon: '⬇', label: 'Export JSON' }, { act: 'exportUserSql', icon: '🗎', label: 'Export SQL' }, { act: 'importUser', icon: '⬆', label: 'Import' }]]
+    ],
     find: [
       ['Search type', [['pattern', 'Pattern', 'c?t'], ['starts', 'Starts with', 'ab…'], ['ends', 'Ends with', '…ing'], ['contains', 'Contains', '…x…'], ['anagram', 'Anagram', '⇄'], ['letters', 'From letters', '🔤']].map(([k, l, i]) => ({ act: 'findMode', arg: k, icon: i, label: l, on: () => S.view === 'find' && S.find.mode === k }))]
     ],
@@ -962,16 +1131,16 @@
       ['Page width', [['narrow', 'Narrow', '▯'], ['normal', 'Normal', '▭'], ['wide', 'Wide', '▬']].map(([k, l, i]) => ({ act: 'width', arg: k, icon: i, label: l, on: () => S.set.width === k }))]
     ],
     data: [
-      ['My records', [{ act: 'exportUser', icon: '⬇', label: 'Export' }, { act: 'importUser', icon: '⬆', label: 'Import' }]],
+      ['My records', [{ act: 'exportUser', icon: '⬇', label: 'Export JSON' }, { act: 'exportUserSql', icon: '🗎', label: 'Export SQL' }, { act: 'importUser', icon: '⬆', label: 'Import' }]],
       ['Data', [{ act: 'dataView', icon: '🗄', label: 'Data source', tip: 'Built-in files or a server database' }, { act: 'about', icon: 'ℹ', label: 'Sources & licences' }]]
     ]
   };
-  const TABS = [['home', 'Home'], ['dictionary', 'Dictionary'], ['thesaurus', 'Thesaurus'], ['browse', 'Browse A\u2013Z'], ['reference', 'Reference'], ['find', 'Find words'], ['lists', 'Word lists'], ['view', 'View'], ['data', 'Data']];
+  const TABS = [['home', 'Home'], ['dictionary', 'Dictionary'], ['thesaurus', 'Thesaurus'], ['browse', 'Browse A\u2013Z'], ['reference', 'Reference'], ['fill', 'Fill in'], ['find', 'Find words'], ['lists', 'Word lists'], ['view', 'View'], ['data', 'Data']];
   function noWord() { return !S.word; }
 
   function buildRibbon() {
     const tabs = $('#tabs'); tabs.replaceChildren();
-    TABS.forEach(([k, label]) => tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(S.set.tab === k), text: label, onclick: () => { setTab(k); if (k === 'browse' && S.view !== 'browse') showBrowse(); if (k === 'reference' && S.view !== 'ref') openRef(); if (k === 'find' && S.view !== 'find') showFind(false); if (k === 'lists' && S.view !== 'lists') showBuiltIn(builtKey); } })));
+    TABS.forEach(([k, label]) => tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(S.set.tab === k), text: label, onclick: () => { setTab(k); if (k === 'browse' && S.view !== 'browse') showBrowse(); if (k === 'reference' && S.view !== 'ref') openRef(); if (k === 'fill' && S.view !== 'fill') showFill(); if (k === 'find' && S.view !== 'find') showFind(false); if (k === 'lists' && S.view !== 'lists') showBuiltIn(builtKey); } })));
     const rp = h('div', { class: 'rp', role: 'tabpanel' });
     (RIBBON[S.set.tab] || []).forEach(([name, items]) => {
       const body = h('div', { class: 'grp-body' });
@@ -981,7 +1150,7 @@
         b._it = it;
         body.append(b);
       });
-      rp.append(h('div', { class: 'grp' }, body, h('div', { class: 'grp-name', text: name })));
+      rp.append(h('div', { class: 'grp', 'data-g': name }, body, h('div', { class: 'grp-name', text: name })));
     });
     $('#ribbon').replaceChildren(rp);
     syncRibbon();
@@ -1055,6 +1224,8 @@
     browseType(btn, k) { S.browse.t = k; S.browse.p = 0; showBrowse(); },
     browseStatus(btn, k) { S.browse.s = k; S.browse.t = 'all'; S.browse.p = 0; setTab('browse'); showBrowse(); },
     editRec() { if (!S.word || S.view !== 'entry') return; S.editing = S.word; renderEntry(S.entry); const f = $('.uform'); if (f) f.scrollIntoView({ block: 'center' }); },
+    exportUserSql() { download('librarycraft-my-records.sql', userSql(), 'text/plain'); },
+    fillMode(btn, k) { S.fill.mode = k; showFill(); },
     exportUser() { download('librarycraft-my-records.json', JSON.stringify(S.user, null, 1), 'application/json'); },
     importUser() {
       const i = h('input', { type: 'file', accept: '.json', onchange: async () => {

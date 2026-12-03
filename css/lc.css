@@ -269,3 +269,12 @@ body.busy,body.busy *{cursor:progress!important}
 @media(max-width:560px){.uform .row{grid-template-columns:1fr}}
 @media print{.uform{display:none}}
 .d-u{background:var(--amber)}
+
+/* Sources group: compact toggles, wrapped in two rows; sources without an entry are dimmed */
+.grp[data-g=Sources] .grp-body{flex-wrap:wrap;max-width:330px;gap:2px 3px}
+.grp[data-g=Sources] .rb{flex-direction:row;align-items:center;gap:4px;min-width:0;max-width:none;padding:1px 7px;border-radius:999px;border-color:var(--line2)}
+.grp[data-g=Sources] .rb i{font-size:.7rem;height:auto;line-height:1}
+.grp[data-g=Sources] .rb span{font-size:.72rem}
+.grp[data-g=Sources] .rb .dot{margin:0}
+.src.none>header{opacity:.6}
+.src.none>header h2{font-weight:600}

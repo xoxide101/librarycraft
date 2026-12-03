@@ -83,13 +83,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'schema') {
             $pdo = connect($p, false);
             $pdo->exec('CREATE DATABASE IF NOT EXISTS ' . $db . ' CHARACTER SET utf8mb4 COLLATE utf8mb4_bin');
+            $pdo->exec('ALTER DATABASE ' . $db . ' CHARACTER SET utf8mb4 COLLATE utf8mb4_bin');
             $pdo->exec('USE ' . $db);
             if (!is_file($GLOBALS['schemaFile'])) throw new RuntimeException('data/sql/schema.sql is missing.');
             $n = 0;
             foreach (preg_split('/;\s*\n/', (string)file_get_contents($GLOBALS['schemaFile'])) as $st) {
                 $st = trim($st);
                 if ($st === '' || preg_match('/^(--|CREATE DATABASE|USE )/i', $st)) { $st = preg_replace('/^(--[^\n]*\n)+/', '', $st); if ($st === '' || preg_match('/^(CREATE DATABASE|USE )/i', $st)) continue; }
-                $pdo->exec($st); $n++;
+                $pdo->exec(preg_replace('/ENGINE=InnoDB\s*$/i', 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin', $st)); $n++;
             }
             jout(['ok' => true, 'statements' => $n]);
         }
@@ -99,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $made = [];
             foreach (preg_split('/;\s*\n/', (string)file_get_contents($GLOBALS['schemaFile'])) as $st) {
                 if (preg_match('/CREATE TABLE\s+`?(\w+)`?/i', $st, $m) && !$pdo->query('SHOW TABLES LIKE ' . $pdo->quote($m[1]))->fetchColumn()) {
-                    $pdo->exec(substr($st, strpos($st, 'CREATE TABLE'))); $made[] = $m[1];
+                    $pdo->exec(preg_replace('/ENGINE=InnoDB\s*$/i', 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin', substr($st, strpos($st, 'CREATE TABLE')))); $made[] = $m[1];
                 }
             }
             jout(['ok' => true, 'created' => $made]);

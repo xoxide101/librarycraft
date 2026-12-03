@@ -101,12 +101,19 @@ def bucket(w):
     return c if 'A' <= c <= 'Z' else '0-9' if c.isdigit() else '#'
 
 
-def urban():
-    """Best-voted definition per word from the Urban Dictionary CSV (user-written; private use)."""
-    import csv, zipfile, io
+def urban_collect():
+    """Best-voted definitions per word from the Urban Dictionary CSV (user-written; private use). Cached by file size and time."""
+    import csv, zipfile, io, os
     p = ROOT / 'sources' / 'urbandict.zip'
     if not p.exists():
         return None
+    cache = ROOT / 'sources' / '_urban_cache.json'
+    st = p.stat()
+    sig = [st.st_size, int(st.st_mtime), URBAN_MIN_UP, URBAN_MIN_RATIO]
+    if cache.exists():
+        c = json.loads(cache.read_text(encoding='utf8'))
+        if c.get('sig') == sig:
+            return c['rows']
     csv.field_size_limit(10 ** 7)
     best = {}
     n = 0
@@ -130,23 +137,29 @@ def urban():
                 lst.append((score, word, dfn[:320]))
                 lst.sort(key=lambda x: -x[0])
                 del lst[2:]
+    print('urban: read', n, 'rows, kept', len(best), 'words')
+    rows = sorted(([lst[0][1]] + [x[2] for x in lst] for lst in best.values()), key=lambda r: r[0].lower())
+    cache.write_text(json.dumps({'sig': sig, 'rows': rows}, ensure_ascii=False), encoding='utf8')
+    return rows
+
+
+def urban_write(rows):
     shards = {}
-    for key, lst in best.items():
-        shards.setdefault(bucket(lst[0][1]), []).append([lst[0][1]] + [x[2] for x in lst])
+    for r in rows:
+        shards.setdefault(bucket(r[0]), []).append(r)
     d = ROOT / 'ref' / 'urban'
     d.mkdir(parents=True, exist_ok=True)
     for f in d.glob('*.js'):
         f.unlink()
     counts = {}
-    for b, rows in shards.items():
-        rows.sort(key=lambda r: r[0].lower())
-        counts[b] = len(rows)
-        (d / (b + '.js')).write_text('LC.refUrban(%s,%s);\n' % (json.dumps(b), json.dumps(rows, ensure_ascii=False, separators=(',', ':'))), encoding='utf8')
-    print('urban: read', n, 'rows, kept', len(best), 'words')
+    for b, rr in shards.items():
+        counts[b] = len(rr)
+        (d / (b + '.js')).write_text('LC.refUrban(%s,%s);\n' % (json.dumps(b), json.dumps(rr, ensure_ascii=False, separators=(',', ':'))), encoding='utf8')
     return counts
 
 
-def main():
+def collect():
+    """All reference material as plain Python data: (ref dict for ref.js, urban rows or None)."""
     chat = {}
     for cat, term, mean in tsv(B / 'chat_terms.tsv', 3):
         chat.setdefault(cat, []).append([term, mean])
@@ -168,15 +181,38 @@ def main():
         code = sc.get(strip_vs(it[0]))
         if code:
             it.append(code)
-    data = {'chat': chat, 'tech': tech, 'emoji': em}
-    uc = urban()
-    if uc:
+    return {'chat': chat, 'tech': tech, 'emoji': em}, urban_collect()
+
+
+def write_ref_files(data, urban_rows, out=None):
+    out = out or (ROOT / 'ref')
+    out.mkdir(parents=True, exist_ok=True)
+    data = dict(data)
+    if urban_rows:
+        uc = {}
+        for r in urban_rows:
+            uc[bucket(r[0])] = uc.get(bucket(r[0]), 0) + 1
         data['urbanCounts'] = uc
-    out = ROOT / 'ref'
-    out.mkdir(exist_ok=True)
+        d = out / 'urban'
+        d.mkdir(parents=True, exist_ok=True)
+        for f in d.glob('*.js'):
+            f.unlink()
+        shards = {}
+        for r in urban_rows:
+            shards.setdefault(bucket(r[0]), []).append(r)
+        for b, rr in shards.items():
+            rr.sort(key=lambda r: r[0].lower())
+            (d / (b + '.js')).write_text('LC.refUrban(%s,%s);\n' % (json.dumps(b), json.dumps(rr, ensure_ascii=False, separators=(',', ':'))), encoding='utf8')
     txt = 'LC.ref(%s);\n' % json.dumps(data, ensure_ascii=False, separators=(',', ':'))
     (out / 'ref.js').write_text(txt, encoding='utf8')
-    print('ref.js', len(txt) // 1024, 'KB;', {k: len(v) for k, v in chat.items()}, 'tech', len(tech), 'emoji', len(data['emoji']['items']), 'groups', data['emoji']['groups'])
+    return txt
 
 
-main()
+def main():
+    data, urows = collect()
+    txt = write_ref_files(data, urows)
+    print('ref.js', len(txt) // 1024, 'KB;', {k: len(v) for k, v in data['chat'].items()}, 'tech', len(data['tech']), 'emoji', len(data['emoji']['items']))
+
+
+if __name__ == '__main__':
+    main()
