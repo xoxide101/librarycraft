@@ -297,6 +297,7 @@
     const nsrc = SRC_ORDER.filter(k => e[k] && e[k].length).length;
     sub.append(h('span', { class: 'badge', text: nsrc + (nsrc === 1 ? ' source' : ' sources') }));
     page.append(sub);
+    if (!nsrc) page.append(relatedPanel(word));
     if (!nsrc || S.editing === word) page.append(userEditor(word, !nsrc));
     if (note && note.kind === 'stem') page.append(h('p', { class: 'note' }, 'Showing ', h('b', { text: note.to }), ' because ', h('b', { text: note.from }), ' is a form of it.'));
     if (note && note.kind === 'variant') page.append(h('p', { class: 'note' }, 'Showing ', h('b', { text: note.to }), ', another way of writing ', h('b', { text: note.from }), '.'));
@@ -803,6 +804,8 @@
     const seen = new Set([w]);
     const add = (word, kind) => { if (!seen.has(word) && (LC.has(word) || S.user[word]) && isDefined(word)) { seen.add(word); cands.push({ word, kind }); } };
     variantsOf(w).forEach(v => add(v, 'another way of writing it'));
+    const closed = w.replace(/[-\s]/g, '');
+    if (closed !== w) add(closed, 'same letters without the hyphen');
     LC.baseForms(w).forEach(b => add(b, 'base form'));
     const osa = (a, b) => {
       const d = []; for (let i = 0; i <= a.length; i++) { d[i] = [i]; } for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -814,8 +817,8 @@
     };
     const maxD = w.length >= 9 ? 2 : 1;
     try { LC.suggest(w, 10).forEach(s => { if (cands.length < (cands.length ? 4 : 5) && Math.abs(s.length - w.length) <= 2 && osa(s, w) <= maxD) add(s, 'similar spelling'); }); } catch (e) { /* no suggestions */ }
-    if (!cands.length) { box.append(h('p', { class: 'note', text: 'Nothing close enough with a definition. Try Search online below.' })); return box; }
-    box.append(h('p', { class: 'note', text: 'Words that look related and already have details. Pick what applies; nothing is saved until you press Save.' }));
+    if (!cands.length) { box.append(h('p', { class: 'note', text: 'No specific definition found for \u201c' + w + '\u201d, and nothing close enough in the library. Try Search online below.' })); return box; }
+    box.append(h('p', { class: 'note', text: 'No specific definition found for \u201c' + w + '\u201d. These possible matches already have details. Pick what applies; nothing is saved until you press Save.' }));
     const setVal = (id, v) => { const el = $('#' + id); if (el) el.value = v; };
     const addTo = (id, v) => { const el = $('#' + id); if (!el) return; const cur = el.value.split(',').map(x => x.trim()).filter(Boolean); if (!cur.includes(v)) cur.push(v); el.value = cur.join(', '); };
     const list = h('div', null);
@@ -830,12 +833,13 @@
         (e.t || []).forEach(s => s[1].forEach(x => { if (x !== word && x !== w && !syn.includes(x)) syn.push(x); }));
         (e.x || []).forEach(s => (s[2] || []).forEach(x => { if (x !== word && x !== w && !syn.includes(x)) syn.push(x); }));
         const pos = g && ['noun', 'verb', 'adjective', 'adverb', 'phrase'].includes(g[0]) ? g[0] : '';
-        const label = kind === 'another way of writing it' ? 'Alternative form of' : kind === 'base form' ? 'Form of' : 'Use definition';
+        const alt = kind === 'another way of writing it' || kind === 'same letters without the hyphen';
+        const label = alt ? 'Alternative form of' : kind === 'base form' ? 'Form of' : 'Use definition';
         row.replaceChildren(...[h('span', { class: 'badge', text: kind }), ' ', h('a', { href: '#/w/' + encodeURIComponent(word), target: '_blank', rel: 'noopener', text: word }),
           ' ' + (g ? (g[0] ? g[0] + ': ' : '') + sentence(g[1]).slice(0, 220) : 'no text'),
           h('button', { class: 'chip', type: 'button', text: label, onclick: () => {
             if (pos) setVal('uPos', pos);
-            if (kind === 'another way of writing it') setVal('uDef', 'Alternative form of ' + word + '.');
+            if (alt) setVal('uDef', 'Alternative form of ' + word + '.');
             else if (kind === 'base form') setVal('uDef', 'Form of ' + word + '.');
             else if (g) setVal('uDef', sentence(g[1]));
             setVal('uNote', (kind === 'similar spelling' ? 'Definition copied from ' : 'Linked to ') + word);
