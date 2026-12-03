@@ -89,6 +89,8 @@ try {
         if ($x) $e['t'] = array_map(fn($r) => array_merge([$r[0], split_tabs($r[1]), split_tabs($r[2])], $r[3] !== '' ? [split_tabs($r[3])] : []), $x);
         $x = all($pdo, 'SELECT pos, synonyms, ant FROM roget WHERE word = ?', [$w]);
         if ($x) $e['r'] = array_map(fn($r) => [$r[0], split_tabs($r[1]), split_tabs($r[2])], $x);
+        $x = all($pdo, 'SELECT pos, glosses, syn, ant, ipa, etym FROM wiktionary WHERE word = ?', [$w]);
+        if ($x) $e['x'] = array_map(fn($r) => [$r[0], split_tabs($r[1]), split_tabs($r[2]), split_tabs($r[3]), $r[4], $r[5]], $x);
         $x = all($pdo, 'SELECT def FROM modern WHERE word = ?', [$w]); if ($x) $e['g'] = array_column($x, 0);
         foreach (all($pdo, 'SELECT kind, terms FROM moby WHERE word = ?', [$w]) as [$kind, $terms]) $e[$kind === 'root' ? 'm' : 'mr'] = split_tabs($terms);
         $l = [];
@@ -96,6 +98,7 @@ try {
             $l[$list] = $list === 'lm' ? explode(',', $lv) : (($list === 'opw' || $list === 'ops') ? (int)$lv : $lv);
         }
         if ($l) $e['l'] = $l;
+        if (!$e) $e['v'] = 1;
         out($e, 200, 3600);
     }
 

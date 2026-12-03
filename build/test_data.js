@@ -24,7 +24,7 @@ LC.provider = { loadIndex: async () => LC._index, getLists: async () => LC._list
   t('nearby serene', () => LC.nearby('serene', 3, 3).words);
   // every word's shard file must exist and contain it
   const miss = []; let n = 0;
-  for (let i = 0; i < LC.count(); i += 97) { const w = LC.wordAt(i); const k = LC.shardKey(w); n++;
+  for (let i = 0; i < LC.count(); i += 97) { const w = LC.wordAt(i); if (LC.flagsOf(w) === LC.F.V) continue; const k = LC.shardKey(w); n++;
     if (!fs.existsSync('data/s/' + k + '.js')) { miss.push([w, k, 'nofile']); continue; } }
   console.log('sampled', n, 'words; missing shard files:', miss.slice(0, 5), miss.length);
 })();

@@ -18,7 +18,7 @@ SRC = HERE.parent / 'sources'
 OUT = HERE.parent / 'data'
 MAX_SHARD = 700_000          # bytes; bigger prefixes are split one letter deeper
 
-FLAG = {'w': 1, 'o': 2, 't': 4, 'g': 8, 'l': 16, 'm': 32, 'r': 64}   # webster, oxford, wordnet, modern terms, lists, moby thesaurus
+FLAG = {'w': 1, 'o': 2, 't': 4, 'g': 8, 'l': 16, 'm': 32, 'r': 64, 'v': 128, 'x': 256}   # webster, oxford, wordnet, modern terms, lists, moby thesaurus
 
 
 def fix_codes(w):
@@ -307,6 +307,84 @@ def flag_of(e):
     return sum(FLAG[k] for k in FLAG if e.get(k) or (k == 'm' and e.get('mr')))
 
 
+def is_stub(e):
+    return set(e) == {'v'}
+
+
+DROPPED = set()
+
+
+def load_wiktionary():
+    """English Wiktionary (via build/fetch_wiktionary.py): definitions, forms, synonyms, antonyms, IPA, origin. CC BY-SA."""
+    p = SRC / 'wiktionary.jsonl'
+    if not p.exists():
+        return 0
+    n = 0
+    lower_seen, first_form = set(), {}
+    for line in open(p, encoding='utf8'):
+        try:
+            j = json.loads(line)
+        except ValueError:
+            continue
+        word = j['w']
+        k = norm(fix_codes(word))
+        if not k:
+            continue
+        if word.strip() == k:
+            lower_seen.add(k)
+        else:
+            first_form.setdefault(k, word.strip())
+        e = E(k)
+        xs = e.setdefault('x', [])
+        grp = next((g for g in xs if g[0] == j['p']), None)
+        if grp is None:
+            grp = [j['p'], [], [], [], '', '']
+            xs.append(grp)
+        for g in j['g']:
+            if g not in grp[1] and len(grp[1]) < 8:
+                grp[1].append(g)
+        for s in j.get('s', []):
+            if s not in grp[2] and len(grp[2]) < 15:
+                grp[2].append(s)
+        for a in j.get('a', []):
+            if a not in grp[3] and len(grp[3]) < 10:
+                grp[3].append(a)
+        if not grp[4] and j.get('i'):
+            grp[4] = j['i']
+        if not grp[5] and j.get('e'):
+            grp[5] = j['e']
+        n += 1
+    for k, form in first_form.items():
+        e = entries[k]
+        if k not in lower_seen and 'h' not in e and (form[:1].isupper() or ' ' in form):
+            e['h'] = form
+    # drop entries that Wiktionary only records as misspellings, so a spelling check treats them as wrong
+    bad = re.compile(r'^(\([^)]*\)\s*)*(an? )?(common |frequent |incorrect |nonstandard |dated |obsolete |archaic |proscribed )*(misspelling|misspelled|mispelling|typographical error|typo)\b', re.I)
+    dropped = 0
+    for k in [k for k, e in entries.items() if 'x' in e]:
+        e = entries[k]
+        if set(e) <= {'x', 'h'} and all(bad.match(g) for grp in e['x'] for g in grp[1]):
+            del entries[k]
+            DROPPED.add(k)
+            dropped += 1
+    print('wiktionary: dropped misspelling-only entries', dropped)
+    return n
+
+
+def load_wordlist():
+    """Plain word list: headwords with no definition, so every valid spelling is in the library exactly once."""
+    n = 0
+    p = SRC / 'words_list.txt'
+    if not p.exists():
+        return 0
+    for line in open(p, encoding='utf8', errors='replace'):
+        k = norm(line)
+        if k and k not in entries and k not in DROPPED:
+            entries[k] = {'v': 1}
+            n += 1
+    return n
+
+
 def js_json(o):
     return json.dumps(o, ensure_ascii=False, separators=(',', ':')).replace('\u2028', '\\u2028').replace('\u2029', '\\u2029')
 
@@ -387,6 +465,7 @@ def write_sqlite(words):
     CREATE TABLE wordlists(word TEXT, list TEXT, level TEXT);
     CREATE TABLE moby(word TEXT, kind TEXT, terms TEXT);
     CREATE TABLE roget(word TEXT, pos TEXT, synonyms TEXT, ant TEXT);
+    CREATE TABLE wiktionary(word TEXT, pos TEXT, glosses TEXT, syn TEXT, ant TEXT, ipa TEXT, etym TEXT);
     ''')
     for w in words:
         e = entries[w]
@@ -399,6 +478,8 @@ def write_sqlite(words):
             db.execute('insert into senses values(?,?,?,?,?,?)', (w, i, s[0], '\t'.join(s[1]), '\t'.join(s[2]), '\t'.join(s[3]) if len(s) > 3 else ''))
         for rs in e.get('r', []):
             db.execute('insert into roget values(?,?,?,?)', (w, rs[0], '\t'.join(rs[1]), '\t'.join(rs[2])))
+        for x in e.get('x', []):
+            db.execute('insert into wiktionary values(?,?,?,?,?,?,?)', (w, x[0], '\t'.join(x[1]), '\t'.join(x[2]), '\t'.join(x[3]), x[4], x[5]))
         for d in e.get('g', []):
             db.execute('insert into modern values(?,?)', (w, d))
         if e.get('m'):
@@ -409,7 +490,7 @@ def write_sqlite(words):
             db.execute('insert into wordlists values(?,?,?)', (w, lst, ','.join(lv) if isinstance(lv, list) else str(lv)))
     db.executescript('''
     CREATE INDEX i_webster ON webster(word); CREATE INDEX i_oxford ON oxford(word);
-    CREATE INDEX i_senses ON senses(word); CREATE INDEX i_modern ON modern(word); CREATE INDEX i_lists ON wordlists(word); CREATE INDEX i_moby ON moby(word); CREATE INDEX i_roget ON roget(word);
+    CREATE INDEX i_senses ON senses(word); CREATE INDEX i_modern ON modern(word); CREATE INDEX i_lists ON wordlists(word); CREATE INDEX i_moby ON moby(word); CREATE INDEX i_roget ON roget(word); CREATE INDEX i_wikt ON wiktionary(word);
     ''')
     db.commit()
     db.execute('VACUUM')
@@ -432,13 +513,14 @@ def write_mariadb(words):
     wr('senses.csv', ((w, i, p, '\t'.join(s), '\t'.join(g), '\t'.join(a[0]) if a else '') for w in words for i, (p, s, g, *a) in enumerate(entries[w].get('t', []))))
     wr('modern.csv', ((w, x) for w in words for x in entries[w].get('g', [])))
     wr('roget.csv', ((w, p, '\t'.join(s), '\t'.join(a)) for w in words for p, s, a in entries[w].get('r', [])))
+    wr('wiktionary.csv', ((w, x[0], '\t'.join(x[1]), '\t'.join(x[2]), '\t'.join(x[3]), x[4], x[5]) for w in words for x in entries[w].get('x', [])))
     wr('moby.csv', [(w, k, '\t'.join(entries[w][f])) for w in words for k, f in (('root', 'm'), ('rev', 'mr')) if entries[w].get(f)])
     wr('wordlists.csv', ((w, k, ','.join(v) if isinstance(v, list) else v) for w in words for k, v in entries[w].get('l', {}).items()))
     (d / 'schema.sql').write_text('''-- LibraryCraft schema for MariaDB / MySQL (utf8mb4). Import with import.sh or import.ps1.
 CREATE DATABASE IF NOT EXISTS librarycraft CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
 USE librarycraft;
-DROP TABLE IF EXISTS words, webster, oxford, senses, modern, wordlists, moby, roget;
-CREATE TABLE words(word VARCHAR(191) NOT NULL PRIMARY KEY, head VARCHAR(191) NOT NULL DEFAULT '', flags TINYINT UNSIGNED NOT NULL DEFAULT 0) ENGINE=InnoDB;
+DROP TABLE IF EXISTS words, webster, oxford, senses, modern, wordlists, moby, roget, wiktionary;
+CREATE TABLE words(word VARCHAR(191) NOT NULL PRIMARY KEY, head VARCHAR(191) NOT NULL DEFAULT '', flags SMALLINT UNSIGNED NOT NULL DEFAULT 0) ENGINE=InnoDB;
 CREATE TABLE webster(word VARCHAR(191) NOT NULL, wtype VARCHAR(64) NOT NULL, def MEDIUMTEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
 CREATE TABLE oxford(word VARCHAR(191) NOT NULL, def TEXT NOT NULL, etym TEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
 CREATE TABLE senses(word VARCHAR(191) NOT NULL, sense INT NOT NULL, pos CHAR(1) NOT NULL, synonyms MEDIUMTEXT NOT NULL, gloss MEDIUMTEXT NOT NULL, ant MEDIUMTEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
@@ -446,10 +528,11 @@ CREATE TABLE modern(word VARCHAR(191) NOT NULL, def TEXT NOT NULL, KEY(word)) EN
 CREATE TABLE wordlists(word VARCHAR(191) NOT NULL, list VARCHAR(8) NOT NULL, level VARCHAR(32) NOT NULL, KEY(word), KEY(list)) ENGINE=InnoDB;
 CREATE TABLE moby(word VARCHAR(191) NOT NULL, kind VARCHAR(4) NOT NULL, terms MEDIUMTEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
 CREATE TABLE roget(word VARCHAR(191) NOT NULL, pos CHAR(1) NOT NULL, synonyms MEDIUMTEXT NOT NULL, ant MEDIUMTEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
+CREATE TABLE wiktionary(word VARCHAR(191) NOT NULL, pos CHAR(1) NOT NULL, glosses MEDIUMTEXT NOT NULL, syn MEDIUMTEXT NOT NULL, ant MEDIUMTEXT NOT NULL, ipa VARCHAR(255) NOT NULL, etym TEXT NOT NULL, KEY(word)) ENGINE=InnoDB;
 ''', encoding='utf8')
     load = ''.join(
         "LOAD DATA LOCAL INFILE '%s.csv' INTO TABLE %s CHARACTER SET utf8mb4 FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '\"' ESCAPED BY '\\\\' LINES TERMINATED BY '\\n';\n" % (t, t)
-        for t in ('words', 'webster', 'oxford', 'senses', 'modern', 'wordlists', 'moby', 'roget'))
+        for t in ('words', 'webster', 'oxford', 'senses', 'modern', 'wordlists', 'moby', 'roget', 'wiktionary'))
     (d / 'load.sql').write_text('USE librarycraft;\n' + load, encoding='utf8')
     (d / 'import.sh').write_text('#!/bin/sh\n# Usage: ./import.sh [mysql options, e.g. -h HOST -u USER -p]\ncd "$(dirname "$0")"\nmysql --local-infile=1 "$@" < schema.sql && mysql --local-infile=1 "$@" < load.sql\n', encoding='utf8')
     (d / 'import.ps1').write_text('# Usage: .\\import.ps1 -h HOST -u USER -p   (needs the mysql / mariadb client on PATH)\nSet-Location $PSScriptRoot\nGet-Content schema.sql -Raw | mysql --local-infile=1 @args\nGet-Content load.sql -Raw | mysql --local-infile=1 @args\n', encoding='utf8')
@@ -472,13 +555,15 @@ def main():
             if k:
                 E(k).setdefault('r', []).extend(senses)
         stats['roget'] = len(rg); print('roget headwords', len(rg))
+    stats['wiktionary'] = load_wiktionary(); print('wiktionary entries', stats['wiktionary'])
     try:
         stats['lists'], miss = load_lists(); print('word lists', stats['lists'], 'unmatched level lines', dict(miss))
     except ImportError:
         print('pypdf missing: word lists skipped (pip install pypdf)'); stats['lists'] = {}
+    stats['wordlist'] = load_wordlist(); print('word list: new headwords with no definition', stats['wordlist'])
     words = sorted(w for w in entries if w)
     stats['words'] = len(words)
-    splits, nshards, shard_bytes, biggest = write_shards(words)
+    splits, nshards, shard_bytes, biggest = write_shards([w for w in words if not is_stub(entries[w])])
     stats['shards'] = nshards
     stats['built'] = time.strftime('%Y-%m-%d')
     ib = write_index(words, splits, stats)

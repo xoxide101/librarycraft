@@ -53,10 +53,105 @@ def emoji():
     return {'groups': groups, 'items': items}
 
 
+def emoticon_extra():
+    """255 emoticon-to-word pairs, read from the saved Kaggle dataset page (sources/emoticon.mhtml)."""
+    p = ROOT / 'sources' / 'emoticon.mhtml'
+    if not p.exists():
+        return []
+    import email, html
+    from email import policy
+    m = email.message_from_binary_file(open(p, 'rb'), policy=policy.default)
+    for part in m.walk():
+        if part.get_content_type() == 'text/html':
+            t = re.sub(r'<script.*?</script>|<style.*?</style>', ' ', part.get_content(), flags=re.S)
+            lines = [l.strip() for l in html.unescape(re.sub(r'<[^>]+>', '\n', t)).split('\n') if l.strip()]
+            break
+    else:
+        return []
+    out, i = [], 0
+    while i < len(lines) - 5:
+        if lines[i] == '"' and lines[i + 2] == '"' and lines[i + 3] == ':' and lines[i + 4] == 'string' and lines[i + 5].startswith('"'):
+            out.append((lines[i + 1], lines[i + 5].strip('"')))
+            i += 6
+        else:
+            i += 1
+    return out
+
+
+def shortcodes():
+    p = ROOT / 'sources' / 'Emoji_Dict.p'
+    if not p.exists():
+        return {}
+    import pickle, pickletools
+    raw = p.read_bytes()
+    bad = {op.name for op, _a, _p in pickletools.genops(raw)} - {'EMPTY_DICT', 'FRAME', 'MARK', 'MEMOIZE', 'PROTO', 'SETITEMS', 'SHORT_BINUNICODE', 'BINUNICODE', 'STOP', 'BINPUT', 'BINGET', 'SETITEM', 'APPEND', 'APPENDS', 'EMPTY_LIST'}
+    if bad:
+        raise SystemExit('Emoji_Dict.p contains unexpected pickle opcodes %s; not loading it.' % sorted(bad))
+    d = pickle.loads(raw)
+    return {strip_vs(v): k for k, v in d.items() if isinstance(k, str) and isinstance(v, str)}
+
+
+URBAN_MIN_UP = 60
+URBAN_MIN_RATIO = 0.7
+
+
+def bucket(w):
+    import unicodedata
+    c = unicodedata.normalize('NFD', w[:1]).upper()[:1]
+    return c if 'A' <= c <= 'Z' else '0-9' if c.isdigit() else '#'
+
+
+def urban():
+    """Best-voted definition per word from the Urban Dictionary CSV (user-written; private use)."""
+    import csv, zipfile, io
+    p = ROOT / 'sources' / 'urbandict.zip'
+    if not p.exists():
+        return None
+    csv.field_size_limit(10 ** 7)
+    best = {}
+    n = 0
+    with zipfile.ZipFile(p) as z, z.open(z.namelist()[0]) as f:
+        for row in csv.DictReader(io.TextIOWrapper(f, encoding='utf8', errors='replace', newline='')):
+            n += 1
+            try:
+                up, down = int(row['up_votes']), int(row['down_votes'])
+            except (ValueError, KeyError, TypeError):
+                continue
+            word = (row.get('word') or '').strip()
+            if not word or len(word) > 40 or up < URBAN_MIN_UP or up / (up + down + 1e-9) < URBAN_MIN_RATIO:
+                continue
+            dfn = re.sub(r'\s+', ' ', re.sub(r'[\[\]]', '', row.get('definition') or '')).strip()
+            if len(dfn) < 6:
+                continue
+            key = word.lower()
+            score = up - down
+            if key not in best or score > best[key][0]:
+                best[key] = (score, word, dfn[:320])
+    shards = {}
+    for key, (score, word, dfn) in best.items():
+        shards.setdefault(bucket(word), []).append([word, dfn])
+    d = ROOT / 'ref' / 'urban'
+    d.mkdir(parents=True, exist_ok=True)
+    for f in d.glob('*.js'):
+        f.unlink()
+    counts = {}
+    for b, rows in shards.items():
+        rows.sort(key=lambda r: r[0].lower())
+        counts[b] = len(rows)
+        (d / (b + '.js')).write_text('LC.refUrban(%s,%s);\n' % (json.dumps(b), json.dumps(rows, ensure_ascii=False, separators=(',', ':'))), encoding='utf8')
+    print('urban: read', n, 'rows, kept', len(best), 'words')
+    return counts
+
+
 def main():
     chat = {}
     for cat, term, mean in tsv(B / 'chat_terms.tsv', 3):
         chat.setdefault(cat, []).append([term, mean])
+    have = {t for t, _ in chat.get('emoticon', [])}
+    for emo, word in emoticon_extra():
+        if emo not in have:
+            have.add(emo)
+            chat.setdefault('emoticon', []).append([emo, word[:1].upper() + word[1:] + '.'])
     tech = sorted(([t, d] for t, d in tsv(B / 'tech_terms.tsv', 2)), key=lambda x: x[0].lower())
     for k in chat:
         seen, out = set(), []
@@ -64,7 +159,16 @@ def main():
             if (t, m) not in seen:
                 seen.add((t, m)); out.append([t, m])
         chat[k] = out
-    data = {'chat': chat, 'tech': tech, 'emoji': emoji()}
+    em = emoji()
+    sc = shortcodes()
+    for it in em['items']:
+        code = sc.get(strip_vs(it[0]))
+        if code:
+            it.append(code)
+    data = {'chat': chat, 'tech': tech, 'emoji': em}
+    uc = urban()
+    if uc:
+        data['urbanCounts'] = uc
     out = ROOT / 'ref'
     out.mkdir(exist_ok=True)
     txt = 'LC.ref(%s);\n' % json.dumps(data, ensure_ascii=False, separators=(',', ':'))

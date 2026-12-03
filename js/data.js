@@ -7,7 +7,7 @@
   'use strict';
   const LC = (window.LC = window.LC || {});
   const V = window.LC_V || '1';
-  const F = { W: 1, O: 2, T: 4, G: 8, L: 16, M: 32, R: 64 };
+  const F = { W: 1, O: 2, T: 4, G: 8, L: 16, M: 32, R: 64, V: 128, X: 256 };
   LC.F = F;
 
   // ---- script-tag loading (so shards work from file://) -------------------------------------------------------
@@ -50,6 +50,7 @@
   LC.has = q => LC.indexOf(q) >= 0;
   LC.flagsOf = q => { const i = LC.indexOf(q); return i < 0 ? 0 : flags.charCodeAt(i) - 48; };
   LC.wordAt = i => words[i];
+  LC.flagsAt = i => flags.charCodeAt(i) - 48;
   LC.count = () => words.length;
   LC.nearby = (q, before, after) => {
     const i = lowerBound(q);
@@ -216,6 +217,7 @@
         return LC._lists;
       },
       async getEntry(word) {
+        if (LC.flagsOf(word) === F.V) return { word, v: 1 };
         const key = LC.shardKey(word);
         if (!shards[key]) {
           if (!inflight.has(key)) inflight.set(key, loadScript('data/s/' + key + '.js?v=' + V).finally(() => inflight.delete(key)));
@@ -239,5 +241,5 @@
     LC.ready = true;
     LC.loadMs = Math.round(performance.now() - t0);
   };
-  LC.entry = word => LC.provider.getEntry(word);
+  LC.entry = word => LC.flagsOf(word) === F.V ? Promise.resolve({ word, v: 1 }) : LC.provider.getEntry(word);
 })();
