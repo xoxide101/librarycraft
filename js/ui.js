@@ -40,7 +40,7 @@
   }
 
   // ---------------------------------------------------------------- state
-  const DEFAULTS = { theme: 'auto', zoom: 100, width: 'normal', src: { u: 1, s: 1, o: 1, t: 1, w: 1, g: 1, x: 1, r: 1, m: 1 }, ety: true, ex: true, gl: true, flat: false, posf: 'all', autosync: false, tsrc: { t: 1, m: 1, r: 1, x: 1 }, left: true, right: true, tab: 'home', seg: 'near', font: 'serif' };
+  const DEFAULTS = { theme: 'auto', zoom: 100, width: 'normal', src: { u: 1, s: 1, o: 1, e: 1, t: 1, w: 1, g: 1, x: 1, r: 1, m: 1 }, ety: true, ex: true, gl: true, flat: false, posf: 'all', autosync: false, tsrc: { t: 1, m: 1, r: 1, x: 1 }, left: true, right: true, tab: 'home', seg: 'near', font: 'serif' };
   const S = {
     set: Object.assign({}, DEFAULTS, store.get('settings', {})),
     word: null, entry: null, view: 'start',
@@ -69,10 +69,11 @@
     x: { name: 'Wiktionary', cls: 'x', blurb: 'broad coverage: word forms, slang, technical senses (CC BY-SA)' },
     u: { name: 'My additions', cls: 'u', blurb: 'details you added yourself' },
     s: { name: 'Slang & modern usage', cls: 's', blurb: 'from the Reference lists and Urban Dictionary' },
+    e: { name: 'Oxford English Dictionary 1989', cls: 'e', blurb: 'the full 2nd edition as scanned, with quotations (private copy)' },
     r: { name: 'Roget\u2019s thesaurus', cls: 'r', blurb: 'groups of synonyms and opposites (private copy)' },
     m: { name: 'Moby thesaurus', cls: 'm', blurb: 'related words (public domain)' }
   };
-  const SRC_ORDER = ['u', 's', 'o', 't', 'w', 'x', 'g', 'r', 'm'];
+  const SRC_ORDER = ['u', 's', 'o', 'e', 't', 'w', 'x', 'g', 'r', 'm'];
   const XPOS = { n: 'noun', v: 'verb', a: 'adjective', r: 'adverb', p: 'phrase', x: 'other' };
   const POS = { n: 'noun', v: 'verb', a: 'adjective', r: 'adverb' };
   const WTYPE = {
@@ -352,6 +353,7 @@
     SRC_ORDER.forEach(k => {
       if (!S_[k]) return;
       if (k === 's') { page.append(slangPlaceholder()); return; }
+      if (k === 'e') { if (OED === false) return; page.append(section('e', 1, h('p', { class: 'empty', text: 'Checking the OED\u2026' }))); return; }
       if (!e[k] || !e[k].length) { page.append(emptySection(k)); return; }
       shown++;
       let body;
@@ -431,6 +433,7 @@
     setView(page);
     S.view = 'entry';
     attachSlang(page, word);
+    attachOed(page, word);
   }
 
   // Slang and modern usage: matching entries from the Reference lists and the best Urban Dictionary definition
@@ -450,6 +453,34 @@
     const body = rows.map(([c, m]) => h('p', { class: 'def' }, h('span', { class: 'n', text: c + ':' }), ' ' + m));
     if (urban) urban.slice(1).forEach((d, i) => body.push(h('p', { class: 'def' }, h('span', { class: 'n', text: 'Urban Dictionary' + (urban.length > 2 ? ' ' + (i + 1) : '') + ':' }), ' ' + d, i === urban.length - 2 ? h('span', { class: 'ex', text: 'User-written: may be crude or inaccurate.' }) : null)));
     ph.replaceWith(section('s', rows.length + (urban ? urban.length - 1 : 0), body));
+  }
+
+  // ---------------------------------------------------------------- Oxford English Dictionary (1989) as scanned: loaded from data/oed on demand
+  let OED = null;                   // null = not tried, false = not installed, {words:Set, splits:Set}
+  const OEDS = {};
+  LC.oedIndex = o => { OED = { words: new Set(o.words), splits: new Set(o.splits) }; };
+  LC.oedShard = (k, d) => { OEDS[k] = d; };
+  const oedKey = (w, n) => Array.from(w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()).map(c => /[a-z]/.test(c) ? c : '_').join('').slice(0, n).padEnd(n, '_');
+  const loadScriptOnce = src => new Promise((res, rej) => { const sc = document.createElement('script'); sc.charset = 'utf-8'; sc.src = src + '?v=' + (window.LC_V || '1'); sc.onload = () => res(); sc.onerror = () => rej(new Error('missing')); document.head.append(sc); });
+  async function oedEntry(word) {
+    if (OED === null) { try { await loadScriptOnce('data/oed/index.js'); } catch (e) { OED = false; } }
+    if (!OED || !OED.words.has(word)) return OED ? '' : null;
+    let k = oedKey(word, 3); if (OED.splits.has(k)) k = oedKey(word, 4);
+    if (!OEDS[k]) await loadScriptOnce('data/oed/' + k + '.js');
+    return (OEDS[k] || {})[word] || '';
+  }
+  async function attachOed(page, word) {
+    const ph = page.querySelector('section[data-k="e"]'); if (!ph) return;
+    let text;
+    try { text = await oedEntry(word); } catch (e) { text = ''; }
+    if (S.word !== word || S.view !== 'entry' || !page.isConnected) return;
+    const cur = page.querySelector('section[data-k="e"]'); if (!cur) return;
+    if (text === null) { cur.remove(); return; }
+    if (!text) { cur.replaceWith(emptySection('e')); return; }
+    const paras = text.split('\n');
+    const body = h('div', { class: 'oed' }, paras.map((t, i) => h('p', { class: /^(?:[t\u2020]')?[A-Za-z\u00c0-\u024f'\-]+(?: [a-z\-]+)? [(\[,.]/.test(t) && (i === 0 || /\)|\[/.test(t.slice(0, 120))) ? 'oedh' : '', text: t })));
+    body.append(h('p', { class: 'note', text: 'Scanned text of the 1989 printing, so some characters (especially pronunciation symbols) may be misread.' }));
+    cur.replaceWith(section('e', paras.length, body));
   }
 
   // ---------------------------------------------------------------- thesaurus pane

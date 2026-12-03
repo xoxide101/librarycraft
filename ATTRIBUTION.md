@@ -22,3 +22,5 @@ Open English WordNet: https://en-word.net (CC BY 4.0).
 The code in this repository is MIT licensed (`LICENSE`). The built `data/` folder and `sources/` contain copyrighted material and must not be published.
 
 PDF reading in the browser uses Mozilla pdf.js (Apache License 2.0), bundled in vendor/pdfjs.
+
+Oxford English Dictionary, 2nd edition (1989), scanned text: copyright Oxford University Press. Private use only; kept in sources/oed and data/oed (both git-ignored) and never published.
