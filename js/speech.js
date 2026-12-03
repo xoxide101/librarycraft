@@ -237,7 +237,7 @@
       });
       const kind = s.tone.kind;
       out = out.replace(/[ ]+(?=[,.\-?])/g, '');
-      out += kind === 'question' ? '?' : s.tone.tags.includes('trailing off') ? '-' : '.';
+      out += kind === 'question' ? '?' : s.tone.tags.includes('trailing off') ? (out.endsWith('-') ? '' : '-') : '.';
       // SAM reads at most 255 characters per line
       while (out.length > 255) { const cut = out.lastIndexOf(' ', 250); lines.push({ s, text: out.slice(0, cut > 0 ? cut : 250) }); out = out.slice(cut > 0 ? cut + 1 : 250); }
       lines.push({ s, text: out });

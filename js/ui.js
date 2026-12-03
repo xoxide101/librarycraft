@@ -1386,7 +1386,7 @@
     const sents = LC.speech.analyze(SP.text);
     SPK.sents = sents;
     let ipa = new Map();
-    const need = SPK.out === 'sam' ? 'all' : SPK.phonemes;
+    const need = ['sam', 'ai', 'translate'].includes(SPK.out) ? 'all' : SPK.phonemes;
     if (SPK.out !== 'tone' && need !== 'none') {
       const words = LC.speech.wordsToLookup(sents, need);
       status.textContent = 'Looking up ' + words.length.toLocaleString() + ' pronunciations\u2026';
