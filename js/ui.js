@@ -49,7 +49,7 @@
     user: store.get('user', {}),
     editing: null,
     browse: { l: 'A', t: 'all', s: 'all', p: 0 },
-    fill: { mode: 'queue', need: 'def', l: 'A', i: 0, word: '', bulk: '' },
+    fill: { mode: 'queue', need: 'def', l: 'A', i: 0, word: '', bulk: '', mk: 'all', mp: 0 },
     ref: { cat: 'chat', letter: '', group: -1, q: '', text: '', sel: null },
     find: { mode: 'pattern', q: '', min: '', max: '', common: true, list: '' },
     depth: 0, maxDepth: 0, closed: {}
@@ -828,7 +828,7 @@
   }
 
   // ---------------------------------------------------------------- fill in: add words, work through gaps, bulk entry
-  const FILL_MODES = [['queue', 'Fill-in queue'], ['add', 'Add a word'], ['bulk', 'Bulk entry'], ['mine', 'My records']];
+  const FILL_MODES = [['queue', 'Fill-in queue'], ['mined', 'Mined matches'], ['add', 'Add a word'], ['bulk', 'Bulk entry'], ['mine', 'My records']];
   const FILL_NEED = [['def', 'Words with no definition'], ['syn', 'Defined words with no synonyms']];
   const hasUserSyn = w => !!(S.user[w] && S.user[w].syn && S.user[w].syn.length);
   const needsFill = (need, f, w) => need === 'def' ? !(f & DEF_MASK) && !hasUser(w) : !!(f & DEF_MASK) && !(f & SYN_MASK) && !hasUserSyn(w);
@@ -989,6 +989,33 @@
       h('p', { class: 'note', text: 'Look this word up in free online dictionaries (Free Dictionary, Wiktionary, Datamuse) and pick what to keep. Nothing is saved until you press Save. Needs an internet connection.' }),
       h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Search online', onclick: go })), res);
   }
+  // ---------------------------------------------------------------- mined matches (build/mine_stubs.js writes data/mined.js)
+  let MINED = null;
+  LC.mined = o => { MINED = o; };
+  function loadMined() {
+    if (MINED) return Promise.resolve();
+    return new Promise((res, rej) => {
+      const sc = document.createElement('script'); sc.charset = 'utf-8'; sc.src = 'data/mined.js?v=' + (window.LC_V || '1');
+      sc.onload = () => res(); sc.onerror = () => rej(new Error('data/mined.js missing'));
+      document.head.append(sc);
+    });
+  }
+  const MINED_KINDS = [['all', 'All'], ['alt', 'Another spelling'], ['form', 'Base form'], ['closed', 'Same letters, no hyphen']];
+  const MINED_TEXT = { alt: t => 'Alternative form of ' + t + '.', form: t => 'Form of ' + t + '.', closed: t => 'Alternative form of ' + t + '.' };
+  function acceptMined(w, target, kind) {
+    S.user[w] = { pos: '', def: MINED_TEXT[kind](target), syn: [], ant: [], ex: '', note: 'Linked to ' + target + ' (mined match)', t: Date.now() };
+  }
+  function minedRows(F) {
+    const out = [];
+    const items = MINED.items;
+    for (const w in items) {
+      if (S.user[w]) continue;
+      const it = items[w];
+      if (F.mk !== 'all' && it[1] !== F.mk) continue;
+      out.push([w, it[0], it[1]]);
+    }
+    return out;
+  }
   function showFill() {
     S.view = 'fill';
     const F = S.fill, ix = browseIndex();
@@ -1023,6 +1050,29 @@
         }
         if (hints.childNodes.length) page.append(hints);
         page.append(relatedPanel(w), onlinePanel(w), userEditor(w, F.need === 'def', after));
+      }
+    } else if (F.mode === 'mined') {
+      if (!MINED) {
+        page.append(h('p', { class: 'note', text: 'Loading the mined matches\u2026' }));
+        loadMined().then(() => { if (S.view === 'fill' && F.mode === 'mined') showFill(); }).catch(() => { if (S.view === 'fill') { page.replaceChildren(h('h1', { text: 'Fill in' }), h('p', { class: 'empty', text: 'data/mined.js was not found. Run: node build/mine_stubs.js' })); } });
+      } else {
+        const st = MINED.stats, rows = minedRows(F);
+        const inL = rows.filter(r => bucketOf(r[0]) === F.l);
+        const PAGE = 200, pages = Math.max(1, Math.ceil(inL.length / PAGE));
+        F.mp = Math.min(Math.max(0, F.mp), pages - 1);
+        const slice = inL.slice(F.mp * PAGE, F.mp * PAGE + PAGE);
+        const uk = st.unmatchedKinds;
+        page.append(h('p', { class: 'note', text: 'The library scanned ' + st.stubs.toLocaleString() + ' words that have no definition and looked for a likely match among words that do: another spelling, a base form, or the same letters without the hyphen. ' + st.matched.toLocaleString() + ' have one (' + st.alt.toLocaleString() + ' other spellings, ' + st.form.toLocaleString() + ' base forms, ' + st.closed.toLocaleString() + ' without the hyphen). Accept the ones that are right; they become your records.' }),
+          h('p', { class: 'note', text: st.unmatched.toLocaleString() + ' have no match: ' + [['plain', 'plain words'], ['hyphenated', 'hyphenated'], ['apostrophe', 'with apostrophes'], ['phrase', 'phrases'], ['digits', 'with digits'], ['other', 'other']].map(([k, l]) => uk[k].toLocaleString() + ' ' + l).join(', ') + '. Work through those in the Fill-in queue with Search online.' }));
+        page.append(h('div', { class: 'count' }, rows.length.toLocaleString() + ' matches waiting overall \u00b7 ' + inL.length.toLocaleString() + ' under ' + F.l,
+          slice.length ? [' \u00b7 ', h('button', { class: 'btn', type: 'button', text: 'Accept all ' + slice.length + ' shown', onclick: () => { if (!confirm('Accept all ' + slice.length + ' matches shown? They become your records.')) return; slice.forEach(([w, t, k]) => acceptMined(w, t, k)); saveUser(); pushRecords(slice.map(r => r[0])); toast(slice.length + ' records added'); showFill(); } })] : null));
+        const pager = () => pages > 1 ? h('div', { class: 'count' }, h('button', { class: 'chip', type: 'button', text: '\u25c0 Previous', disabled: F.mp === 0, onclick: () => { F.mp--; showFill(); } }), ' page ' + (F.mp + 1) + ' of ' + pages + ' ',
+          h('button', { class: 'chip', type: 'button', text: 'Next \u25b6', disabled: F.mp >= pages - 1, onclick: () => { F.mp++; showFill(); } })) : null;
+        page.append(...[pager(), slice.length ? h('table', { class: 'rtable' }, h('tbody', null, slice.map(([w, t, k]) => h('tr', null,
+          h('td', { text: w }), h('td', null, '\u2192 ', h('a', { href: '#/w/' + encodeURIComponent(t), target: '_blank', rel: 'noopener', text: t }), ' ', h('span', { class: 'badge', text: MINED_KINDS.find(x => x[0] === k)[1] })),
+          h('td', { style: 'white-space:nowrap' },
+            h('button', { class: 'chip', type: 'button', text: 'Accept', onclick: () => { acceptMined(w, t, k); saveUser(); pushRecords([w]); showFill(); } }), ' ',
+            h('button', { class: 'chip', type: 'button', text: 'Fill in\u2026', onclick: () => { F.mode = 'add'; F.word = w; showFill(); } })))))) : h('p', { class: 'empty', text: 'Nothing to review here.' }), pager()].filter(Boolean));
       }
     } else if (F.mode === 'add') {
       const inp = h('input', { type: 'text', id: 'fillWord', placeholder: 'Word or phrase to add or complete', value: F.word || '', 'aria-label': 'Word or phrase', autocapitalize: 'off' });
@@ -1079,6 +1129,12 @@
       parts.push(h('div', { class: 'sg', role: 'group', 'aria-label': 'What to fill' }, h('span', { class: 'sl', text: 'Fill' }),
         FILL_NEED.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(F.need === k), text: l, onclick: () => { F.need = k; F.i = 0; showFill(); } }))));
       parts.push(letterGroup('Letter', lettersCounts, F.l, l => { F.l = l; F.i = 0; showFill(); }));
+    }
+    if (F.mode === 'mined' && MINED) {
+      parts.push(h('div', { class: 'sg', role: 'group', 'aria-label': 'Kind of match' }, h('span', { class: 'sl', text: 'Match' }),
+        MINED_KINDS.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(F.mk === k), text: l, onclick: () => { F.mk = k; F.mp = 0; showFill(); } }))));
+      const mc = {}; minedRows(F).forEach(r => { const b = bucketOf(r[0]); mc[b] = (mc[b] || 0) + 1; });
+      parts.push(letterGroup('Letter', mc, F.l, l => { F.l = l; F.mp = 0; showFill(); }));
     }
     setSub(h('div', { style: 'display:contents' }, parts));
     $('#rightTitle').textContent = 'Thesaurus';
@@ -1378,7 +1434,7 @@
       ['Show', BROWSE_TYPES.map(([k, l], i) => ({ act: 'browseType', arg: k, icon: ['\u2211', 'Aa', 'a-b', '\u201c\u201d'][i], label: l.replace(' (hyphenated)', ''), on: () => S.view === 'browse' && S.browse.t === k }))]
     ],
     fill: [
-      ['Fill in', FILL_MODES.map(([k, l], i) => ({ act: 'fillMode', arg: k, icon: ['✎', '➕', '☰', '★'][i], label: l, on: () => S.view === 'fill' && S.fill.mode === k }))],
+      ['Fill in', FILL_MODES.map(([k, l], i) => ({ act: 'fillMode', arg: k, icon: ['✎', '⛏', '➕', '☰', '★'][i], label: l, on: () => S.view === 'fill' && S.fill.mode === k }))],
       ['My records', [{ act: 'exportUser', icon: '⬇', label: 'Export JSON' }, { act: 'exportUserSql', icon: '🗎', label: 'Export SQL' }, { act: 'importUser', icon: '⬆', label: 'Import' }]]
     ],
     find: [

@@ -19,3 +19,8 @@ This writes `data/` (static shards, SQLite, MariaDB import files). `sources/` an
 ## Run
 
 Serve the folder with any web server, or open `index.html` directly for the built-in files backend.
+
+## Words without definitions
+
+
+ode build/mine_stubs.js scans the words that have no definition and writes data/mined.js: likely matches among words that do (another spelling, base form, same letters without the hyphen). Review them in Fill in > Mined matches. Words with no match go through the Fill-in queue with Search online.
