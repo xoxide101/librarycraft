@@ -301,10 +301,22 @@
   function openConcept(num) { S.ref.cat = 'roget'; S.ref.letter = ''; S.ref.group = -1; S.ref.q = num + ' '; S.ref.sel = null; setTab('reference'); openRef(); }
   function conceptLine(nums, page) {
     const line = h('div', { class: 'etym' }, 'Concepts: ');
-    const btns = nums.map(num => { const b = h('button', { class: 'chip', type: 'button', text: String(num), title: 'Open concept ' + num + ' in Reference', onclick: () => openConcept(num) }); line.append(b, ' '); return [num, b]; });
+    const panel = h('div', { class: 'cpanel' });
+    let openNum = null;
+    const show = num => {
+      if (openNum === num) { openNum = null; panel.replaceChildren(); return; }
+      openNum = num;
+      loadRef().then(() => {
+        const r = (REF.chat.roget || []).find(x => x.length && x[0].startsWith(num + ' '));
+        if (!r) { panel.replaceChildren(h('p', { class: 'empty', text: 'Concept ' + num + ' was not found.' })); return; }
+        const words = r[1].split(', ').filter(Boolean);
+        panel.replaceChildren(h('p', { class: 'note' }, 'Roget concept ' + r[0] + ' \u2014 ' + words.length + ' related words. ', h('button', { class: 'chip', type: 'button', text: 'Open in Reference', onclick: () => openConcept(num) })), chips(words, S.word));
+      }).catch(() => panel.replaceChildren(h('p', { class: 'empty', text: 'The Reference data could not be loaded.' })));
+    };
+    const btns = nums.map(num => { const b = h('button', { class: 'chip', type: 'button', text: String(num), title: 'Show the words filed under concept ' + num, onclick: () => show(num) }); line.append(b, ' '); return [num, b]; });
     if (page) line.append(h('span', { class: 'note', text: ' \u00b7 book page ' + page }));
-    loadRef().then(() => { const rows = REF.chat.roget || []; btns.forEach(([num, b]) => { const r = rows.find(x => x[0].startsWith(num + ' ')); if (r) { b.textContent = r[0]; b.title = r[1].slice(0, 200); } }); }).catch(() => { /* names unavailable */ });
-    return line;
+    loadRef().then(() => { const rows = REF.chat.roget || []; btns.forEach(([num, b]) => { const r = rows.find(x => x[0].startsWith(num + ' ')); if (r) { b.textContent = r[0]; } }); }).catch(() => { /* names unavailable */ });
+    return h('div', null, line, panel);
   }
   const emptySection = k => section(k, 0, h('p', { class: 'empty', text: 'This source has no entry for the word.' }));
   const slangPlaceholder = () => section('s', 0, h('p', { class: 'empty', text: 'Checking the Reference lists and Urban Dictionary\u2026' }));
@@ -1170,6 +1182,272 @@
     syncRibbon(); updateStatus();
   }
 
+  // ---------------------------------------------------------------- spell check a document
+  const SP = { text: '', name: '', pos: 0, opts: store.get('spellopts', { caps: true, cap: false }), ignore: new Set(), mine: new Set(store.get('mydict', [])), res: null, list: false };
+  const saveMine = () => store.set('mydict', [...SP.mine]);
+  function spellRun(keepPos) {
+    SP.res = LC.spell.check(SP.text, SP.ignore, SP.mine, SP.opts);
+    if (!keepPos) SP.pos = 0;
+  }
+  function spellReplace(iss, rep) {
+    SP.text = SP.text.slice(0, iss.start) + rep + SP.text.slice(iss.end);
+    SP.pos = iss.start + rep.length;
+  }
+  function spellChangeAll(iss, rep) {
+    const same = SP.res.issues.filter(i => i.n === iss.n).sort((a, b) => b.start - a.start);
+    same.forEach(i => { SP.text = SP.text.slice(0, i.start) + LC.spell.applyCase(rep, i.w) + SP.text.slice(i.end); });
+    SP.pos = 0;
+    return same.length;
+  }
+  function showSpell() {
+    S.view = 'spell';
+    const page = h('article', { class: 'page paper' }, h('h1', { text: 'Spell check' }));
+    page.append(h('p', { class: 'note', text: 'Open a document or paste text, then check it against the library\u2019s word list. Nothing is uploaded: the check runs in your browser. Supported files: .txt, .md, .html, .rtf, .docx, .odt, .csv. Corrected text can be copied or saved as a .txt file; the original file is never changed.' }));
+    const ta = h('textarea', { id: 'spellText', rows: '12', placeholder: 'Paste or type text here, or open a file\u2026', 'aria-label': 'Text to check', spellcheck: 'false' });
+    ta.value = SP.text;
+    ta.addEventListener('input', () => { SP.text = ta.value; SP.res = null; const r = $('#spellOut'); if (r) r.replaceChildren(); });
+    const file = h('input', { type: 'file', accept: '.txt,.md,.markdown,.html,.htm,.rtf,.docx,.odt,.csv,.tsv,.log,.json,text/*', hidden: true, onchange: async () => {
+      const f = file.files[0]; if (!f) return;
+      try { SP.text = await LC.spell.readFile(f); SP.name = f.name; SP.res = null; showSpell(); toast('Opened ' + f.name); } catch (err) { toast(err.message || 'Could not read that file'); }
+      file.value = '';
+    } });
+    const opt = (k, label) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: SP.opts[k] ? true : false, onchange: ev => { SP.opts[k] = ev.target.checked; store.set('spellopts', SP.opts); if (SP.res) { spellRun(true); drawSpell(); } } }), ' ' + label);
+    ta.addEventListener('dragover', ev => ev.preventDefault());
+    ta.addEventListener('drop', async ev => { const f = ev.dataTransfer.files[0]; if (!f) return; ev.preventDefault(); try { SP.text = await LC.spell.readFile(f); SP.name = f.name; SP.res = null; showSpell(); } catch (err) { toast(err.message); } });
+    page.append(h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Open a file\u2026', onclick: () => file.click() }), file, ' ',
+      h('button', { class: 'btn', type: 'button', text: 'Check spelling', onclick: () => { SP.text = ta.value; spellRun(); drawSpell(); } }), ' ',
+      h('button', { class: 'chip', type: 'button', text: 'Copy text', onclick: () => copyText(ta.value, 'Text copied') }), ' ',
+      h('button', { class: 'chip', type: 'button', text: 'Save as .txt', onclick: () => download((SP.name ? SP.name.replace(/\.[^.]+$/, '') : 'document') + '-checked.txt', ta.value, 'text/plain') }), ' ',
+      h('button', { class: 'chip', type: 'button', text: 'Clear', onclick: () => { SP.text = ''; SP.name = ''; SP.res = null; showSpell(); } })));
+    page.append(h('div', { class: 'count' }, opt('caps', 'Ignore ALL-CAPS words'), ' \u00b7 ', opt('cap', 'Ignore Capitalised words (names)'), ' \u00b7 ', opt('strict', 'Stricter: flag words with no definition'), SP.name ? ' \u00b7 File: ' + SP.name : ''));
+    page.append(ta, h('div', { id: 'spellOut' }));
+    setView(page); setSub(null);
+    $('#rightTitle').textContent = 'Thesaurus';
+    syncRibbon(); updateStatus();
+    if (SP.res) drawSpell();
+  }
+  function drawSpell() {
+    const out = $('#spellOut'); if (!out) return;
+    const ta = $('#spellText'); if (ta) ta.value = SP.text;
+    const R = SP.res, iss = R.issues;
+    const distinct = new Map(); iss.forEach(i => distinct.set(i.n, (distinct.get(i.n) || 0) + 1));
+    out.replaceChildren();
+    out.append(h('div', { class: 'count', text: R.words.toLocaleString() + ' words checked \u00b7 ' + iss.length.toLocaleString() + ' possible misspelling' + (iss.length === 1 ? '' : 's') + ' (' + distinct.size.toLocaleString() + ' different)' }));
+    if (!iss.length) { out.append(h('p', { class: 'empty', text: 'No misspellings found.' })); return; }
+    let at = iss.findIndex(i => i.start >= SP.pos); if (at < 0) at = 0;
+    const cur = iss[at];
+    const after = () => { spellRun(true); drawSpell(); };
+    const line0 = SP.text.lastIndexOf('\n', cur.start - 1) + 1;
+    const from = Math.max(line0, cur.start - 60);
+    let to = SP.text.indexOf('\n', cur.end); if (to < 0) to = SP.text.length; to = Math.min(to, cur.end + 60);
+    const sugs = LC.spell.suggest(cur.w, 8);
+    const custom = h('input', { type: 'text', value: cur.w, 'aria-label': 'Change to', size: '18' });
+    const card = h('div', { class: 'rcard spell' }, h('div', { style: 'flex:1;min-width:0' },
+      h('h3', null, h('mark', { text: cur.w }), ' ', h('span', { class: 'note', text: (at + 1) + ' of ' + iss.length + (distinct.get(cur.n) > 1 ? ' \u00b7 appears ' + distinct.get(cur.n) + ' times' : '') })),
+      h('p', { class: 'ctx' }, (from > line0 ? '\u2026' : '') + SP.text.slice(from, cur.start), h('mark', { text: SP.text.slice(cur.start, cur.end) }), SP.text.slice(cur.end, to) + (to < SP.text.length && SP.text[to] !== '\n' ? '\u2026' : '')),
+      h('div', { class: 'sugs' }, sugs.length ? sugs.map(s => { const sh = LC.spell.applyCase(s, cur.w); return h('button', { class: 'chip', type: 'button', title: 'Change this one to \u201c' + sh + '\u201d (Shift-click: change all)', text: sh, onclick: ev => { if (ev.shiftKey) { const n = spellChangeAll(cur, s); toast(n + ' changed'); } else spellReplace(cur, sh); after(); } }); }) : h('span', { class: 'note', text: 'No suggestions.' })),
+      h('div', { class: 'row' }, custom, h('button', { class: 'chip', type: 'button', text: 'Change', onclick: () => { if (custom.value) { spellReplace(cur, custom.value); after(); } } }), h('button', { class: 'chip', type: 'button', text: 'Change all', onclick: () => { if (custom.value) { const n = spellChangeAll(cur, custom.value === LC.spell.applyCase(custom.value.toLowerCase(), cur.w) ? custom.value.toLowerCase() : custom.value); toast(n + ' changed'); after(); } } })),
+      h('div', { class: 'row' },
+        h('button', { class: 'chip', type: 'button', text: 'Ignore', onclick: () => { SP.pos = cur.end; after(); } }),
+        h('button', { class: 'chip', type: 'button', text: 'Ignore all', onclick: () => { SP.ignore.add(cur.n); after(); } }),
+        h('button', { class: 'chip', type: 'button', text: 'Add to my dictionary', title: 'Always treat this as correct', onclick: () => { SP.mine.add(cur.n); saveMine(); toast('Added \u201c' + cur.n + '\u201d'); after(); } }),
+        h('button', { class: 'chip', type: 'button', text: 'Look up', onclick: () => lookup(sugs[0] || cur.n) }))));
+    out.append(card);
+    const details = h('details', { class: 'rtrans', open: SP.list }, h('summary', { text: 'All ' + distinct.size + ' different words' }));
+    details.addEventListener('toggle', () => { SP.list = details.open; });
+    const rows = [...distinct.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 500);
+    details.append(h('table', { class: 'rtable' }, h('tbody', null, rows.map(([n, c]) => h('tr', { onclick: () => { SP.pos = iss.find(i => i.n === n).start; drawSpell(); } }, h('td', { text: n }), h('td', { text: c + '\u00d7' }), h('td', { text: LC.spell.suggest(n, 3).join(', ') }))))));
+    out.append(details);
+    if (SP.mine.size) out.append(h('p', { class: 'note' }, 'My dictionary: ' + SP.mine.size + ' word' + (SP.mine.size === 1 ? '' : 's') + '. ', h('button', { class: 'chip', type: 'button', text: 'Clear my dictionary', onclick: () => { if (confirm('Forget the ' + SP.mine.size + ' words you added?')) { SP.mine.clear(); saveMine(); spellRun(true); drawSpell(); } } })));
+  }
+
+  // ---------------------------------------------------------------- export and backup
+  const BACKUP_KEYS = [['settings', 'Settings'], ['lists', 'Word lists'], ['user', 'My records'], ['mydict', 'Spell-check dictionary'], ['recent', 'Recent words'], ['spellopts', 'Spell-check options']];
+  function backupObject() {
+    const o = { app: 'librarycraft-backup', version: 1, made: new Date().toISOString() };
+    BACKUP_KEYS.forEach(([k]) => { o[k] = store.get(k, null); });
+    return o;
+  }
+  function restoreBackup(o) {
+    if (!o || o.app !== 'librarycraft-backup') throw new Error('That file is not a LibraryCraft backup.');
+    let n = 0;
+    if (o.user && typeof o.user === 'object') { Object.keys(o.user).forEach(w => { if (o.user[w] && typeof o.user[w] === 'object') { S.user[w] = o.user[w]; n++; } }); saveUser(); }
+    if (o.lists && typeof o.lists === 'object') { Object.keys(o.lists).forEach(l => { const mine = S.lists[l] || []; S.lists[l] = [...new Set([...mine, ...(Array.isArray(o.lists[l]) ? o.lists[l] : [])])]; }); saveLists(); }
+    if (Array.isArray(o.mydict)) { o.mydict.forEach(w => SP.mine.add(w)); saveMine(); }
+    if (Array.isArray(o.recent)) { S.recent = [...new Set([...S.recent, ...o.recent])].slice(0, 50); store.set('recent', S.recent); }
+    if (o.settings && typeof o.settings === 'object') { Object.assign(S.set, o.settings); saveSet(); }
+    if (o.spellopts && typeof o.spellopts === 'object') { Object.assign(SP.opts, o.spellopts); store.set('spellopts', SP.opts); }
+    return n;
+  }
+  const csvCell = v => { v = String(v == null ? '' : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const stamp = () => new Date().toISOString().slice(0, 10);
+  function downloadBlob(name, parts, type) {
+    const a = h('a', { href: URL.createObjectURL(new Blob(parts, { type: type || 'text/plain' })), download: name });
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  function exportHeadwords(withFlags) {
+    const names = Object.keys(LC.F), parts = [], n = LC.count();
+    let chunk = withFlags ? 'word,sources\n' : '';
+    for (let i = 0; i < n; i++) {
+      if (withFlags) { const f = LC.flagsAt(i); chunk += csvCell(LC.wordAt(i)) + ',' + names.filter(k => f & LC.F[k]).join(' ') + '\n'; } else chunk += LC.wordAt(i) + '\n';
+      if (chunk.length > 1e6) { parts.push(chunk); chunk = ''; }
+    }
+    parts.push(chunk);
+    downloadBlob('librarycraft-headwords-' + stamp() + (withFlags ? '.csv' : '.txt'), parts, withFlags ? 'text/csv' : 'text/plain');
+    toast(n.toLocaleString() + ' headwords exported');
+  }
+  async function exportReference(cat, fmt) {
+    await loadRef();
+    let rows;
+    if (cat === 'tech') rows = REF.tech.map(r => [r[0], r[1]]);
+    else if (cat === 'emoji') rows = REF.emoji.items.map(r => [r[0], r[1], REF.emoji.groups[r[2]], r[3] || '', r[4] || '']);
+    else rows = (REF.chat[cat] || []).map(r => [r[0], r[1]]);
+    const head = cat === 'emoji' ? ['emoji', 'name', 'group', 'note', 'shortcode'] : ['term', 'meaning'];
+    if (fmt === 'json') downloadBlob('librarycraft-' + cat + '-' + stamp() + '.json', [JSON.stringify(rows.map(r => Object.fromEntries(head.map((k, i) => [k, r[i]]))), null, 1)], 'application/json');
+    else downloadBlob('librarycraft-' + cat + '-' + stamp() + '.csv', [head.join(',') + '\n' + rows.map(r => r.map(csvCell).join(',')).join('\n') + '\n'], 'text/csv');
+  }
+  const exportBase = () => authBase().replace(/auth\.php$/, 'export.php');
+
+  async function showExport() {
+    S.view = 'export';
+    const page = h('article', { class: 'page paper' }, h('h1', { text: 'Export and backup' }));
+    setView(page); setSub(null);
+    $('#rightTitle').textContent = 'Thesaurus';
+    syncRibbon(); updateStatus();
+    const btn = (text, fn, title) => h('button', { class: 'chip', type: 'button', text, title: title || text, onclick: fn });
+    const nMine = Object.keys(S.user).length;
+
+    page.append(h('h2', { text: '1. Your own work (kept in this browser)' }),
+      h('p', { class: 'note', text: 'Your records, lists, spell-check words and settings live in this browser only. Make a backup file now and then, and keep it somewhere safe. Restoring adds your records and list words back without deleting anything you have now.' }),
+      h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Full backup (.json)', onclick: () => { download('librarycraft-backup-' + stamp() + '.json', JSON.stringify(backupObject(), null, 1), 'application/json'); toast('Backup saved'); } }), ' ',
+        h('button', { class: 'btn', type: 'button', text: 'Restore from a backup\u2026', onclick: () => {
+          const i = h('input', { type: 'file', accept: '.json,application/json', onchange: async () => {
+            try { const n = restoreBackup(JSON.parse(await i.files[0].text())); toast('Restored (' + n + ' records)'); showExport(); } catch (err) { toast(err.message || 'Could not restore that file'); }
+          } }); i.click();
+        } })),
+      h('div', { class: 'count' }, 'Parts: ', btn('Records (' + nMine + ') JSON', () => ACT.exportUser()), ' ', btn('Records SQL', () => ACT.exportUserSql()), ' ',
+        btn('Lists JSON', () => download('librarycraft-lists-' + stamp() + '.json', JSON.stringify(S.lists, null, 1), 'application/json')), ' ',
+        btn('Spell-check words (' + SP.mine.size + ')', () => download('librarycraft-my-dictionary.txt', [...SP.mine].sort().join('\n') + '\n', 'text/plain'))));
+
+    page.append(h('h2', { text: '2. Library sections (made in the browser, works offline)' }),
+      h('div', { class: 'count' }, 'Headwords: ', btn('All words (.txt)', () => exportHeadwords(false)), ' ', btn('Words with their sources (.csv)', () => exportHeadwords(true))),
+      h('div', { class: 'count' }, 'Word lists: ', Object.keys(LC.listNames).map(k => [btn(LC.listNames[k].replace(' (extra words)', ''), () => { const set = [...LC.listSet(k)].sort(); if (!set.length) return toast('That list is not loaded yet'); download('librarycraft-' + k + '.txt', set.join('\n') + '\n', 'text/plain'); }), ' ']).flat()),
+      h('div', { class: 'count' }, 'Reference: ', [...REF_CATS.filter(([k]) => k !== 'urban').map(([k, l]) => [btn(l, () => exportReference(k, 'csv').catch(() => toast('Reference data not found')), l + ' as CSV'), ' ']).flat()]));
+
+    const dbBox = h('div', null, h('p', { class: 'note', text: 'Checking the server\u2026' }));
+    page.append(h('h2', { text: '3. The whole database (from the server)' }), dbBox);
+    const base = exportBase();
+    try {
+      const r = await fetch(base + '?action=list', { credentials: 'include', cache: 'no-store' });
+      if (r.status === 401) { dbBox.replaceChildren(h('p', { class: 'note', text: 'Sign in as an admin (Data \u203a Account & users) to export the database.' }), btn('Open Account & users', () => ACT.account())); }
+      else {
+        const j = await r.json();
+        if (!j.ok) throw new Error('no list');
+        const total = j.tables.reduce((a, t) => a + t.rows, 0);
+        dbBox.replaceChildren(
+          h('p', { class: 'note', text: 'Database: ' + j.db + ', ' + j.tables.length + ' sections, ' + total.toLocaleString() + ' rows. SQL files restore the same engine (mysql < file.sql for MariaDB/MySQL, sqlite3 library.db < file.sql for SQLite). User accounts and password hashes are never exported.' }),
+          h('div', { class: 'count' }, h('a', { class: 'btn', href: base + '?action=all', text: 'Everything (.sql.gz)' }), ' ', h('a', { class: 'chip', href: base + '?action=all&gz=0', text: 'Everything (.sql, large)' })),
+          h('table', { class: 'rtable' }, h('thead', null, h('tr', null, ['Section', 'Rows', 'Download'].map(t => h('th', { text: t })))),
+            h('tbody', null, j.tables.map(t => h('tr', null, h('td', null, h('b', { text: t.label }), h('br'), h('span', { class: 'note', text: t.about })), h('td', { text: t.rows.toLocaleString() }),
+              h('td', { style: 'white-space:nowrap' }, ['csv', 'sql', 'jsonl'].map(f => [h('a', { class: 'chip', href: base + '?action=table&name=' + t.table + '&format=' + f + (t.rows > 100000 ? '&gz=1' : ''), text: f.toUpperCase() + (t.rows > 100000 ? '.gz' : '') }), ' ']).flat())))))) ;
+      }
+    } catch (err) {
+      dbBox.replaceChildren(h('p', { class: 'note', text: 'No server database is available here, so the database can\u2019t be exported from this page. The built-in files are the backup:' }));
+      const files = [['data/librarycraft.db', 'Whole library as a SQLite file'], ['data/sql/librarycraft_full.sql.gz', 'Whole library as a MariaDB/MySQL SQL file (gzipped)'], ['data/sql/schema.sql', 'Table definitions'], ['data/index.js', 'Word index'], ['ref/ref.js', 'Reference lists']];
+      const ul = h('ul', { class: 'note' }); dbBox.append(ul);
+      files.forEach(([f, d]) => fetch(f, { method: 'HEAD' }).then(r => { if (r.ok) ul.append(h('li', null, h('a', { href: f, download: '', text: f }), ' \u2014 ' + d)); }).catch(() => { /* not present */ }));
+    }
+  }
+
+  // ---------------------------------------------------------------- speech: phonemes, SSML, tone, AI input
+  const SPK = { out: 'ssml', lang: 'en-US', phonemes: 'hard', target: '', result: '', sents: null, ipa: new Map(), busy: false, playing: false };
+  const SPK_OUT = [['ssml', 'SSML'], ['ipa', 'IPA text'], ['ai', 'For AI'], ['translate', 'Translate'], ['tone', 'Tone only']];
+  async function loadPhonemes(words, uk, progress) {
+    const map = SPK.ipa, todo = words.filter(w => !map.has(w + (uk ? '|uk' : '')));
+    let i = 0, done = 0;
+    const worker = async () => {
+      while (i < todo.length) {
+        const w = todo[i++];
+        try { const e = await LC.entry(w); const p = e && e.p && (uk ? e.p[3] : e.p[0]); if (p) map.set(w + (uk ? '|uk' : ''), p); } catch (er) { /* no pronunciation */ }
+        if (++done % 20 === 0) progress(done, todo.length);
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    progress(todo.length, todo.length);
+    const view = new Map();
+    words.forEach(w => { const p = map.get(w + (uk ? '|uk' : '')); if (p) view.set(w, p); });
+    return view;
+  }
+  async function buildSpeech() {
+    const ta = $('#spellText'); if (ta) SP.text = ta.value;
+    const status = $('#spkStatus'), box = $('#spkOut');
+    if (!SP.text.trim()) { toast('Add some text first'); return; }
+    SPK.busy = true;
+    const sents = LC.speech.analyze(SP.text);
+    SPK.sents = sents;
+    let ipa = new Map();
+    if (SPK.out !== 'tone' && SPK.phonemes !== 'none') {
+      const words = LC.speech.wordsToLookup(sents, SPK.phonemes);
+      status.textContent = 'Looking up ' + words.length.toLocaleString() + ' pronunciations\u2026';
+      ipa = await loadPhonemes(words, SPK.lang === 'en-GB', (d, n) => { status.textContent = 'Looking up pronunciations: ' + d + ' of ' + n; });
+    }
+    const o = { lang: SPK.lang, phonemes: SPK.phonemes, comments: true, target: SPK.target };
+    SPK.result = SPK.out === 'ssml' ? LC.speech.toSSML(sents, ipa, o) : SPK.out === 'ipa' ? LC.speech.toIPAText(sents, ipa)
+      : SPK.out === 'ai' ? LC.speech.toAIPackage(sents, ipa, Object.assign({ purpose: 'ai' }, o)) : SPK.out === 'translate' ? LC.speech.toAIPackage(sents, ipa, Object.assign({ purpose: 'translate' }, o))
+      : sents.map((s, i) => (i + 1) + '. ' + s.text + '\n   ' + (s.tone.tags.join(', ') || 'neutral') + '\n').join('');
+    SPK.busy = false;
+    status.textContent = sents.length + ' sentence' + (sents.length === 1 ? '' : 's') + ', ' + ipa.size.toLocaleString() + ' words with a phoneme.';
+    box.value = SPK.result;
+    drawTone();
+  }
+  function drawTone() {
+    const t = $('#spkTone'); if (!t || !SPK.sents) return;
+    t.replaceChildren(h('table', { class: 'rtable' }, h('thead', null, h('tr', null, ['#', 'Sentence', 'Tone', 'Speed', 'Pitch'].map(x => h('th', { text: x })))),
+      h('tbody', null, SPK.sents.slice(0, 300).map((s, i) => h('tr', null, h('td', { text: String(i + 1) }), h('td', { text: s.text.replace(/[\uE000\uE001]/g, '') }), h('td', { text: s.tone.tags.join(', ') || 'neutral' }),
+        h('td', { text: (s.tone.rate > 0 ? '+' : '') + s.tone.rate + '%' }), h('td', { text: (s.tone.pitch > 0 ? '+' : '') + s.tone.pitch + '%' }))))));
+  }
+  function speakDoc() {
+    if (!('speechSynthesis' in window)) return toast('This browser has no speech voice');
+    speechSynthesis.cancel();
+    if (SPK.playing) { SPK.playing = false; return; }
+    const ta = $('#spellText'); if (ta) SP.text = ta.value;
+    const sents = LC.speech.analyze(SP.text); if (!sents.length) return toast('Add some text first');
+    const voices = speechSynthesis.getVoices(), v = voices.find(x => x.lang === SPK.lang) || voices.find(x => x.lang.startsWith(SPK.lang.slice(0, 2)));
+    SPK.playing = true; toast('Reading aloud\u2026');
+    sents.forEach((s, i) => {
+      const u = new SpeechSynthesisUtterance(s.text.replace(/[\uE000\uE001*_]/g, '')), q = LC.speech.speakParams(s.tone);
+      u.lang = SPK.lang; if (v) u.voice = v; u.rate = q.rate; u.pitch = q.pitch; u.volume = q.volume;
+      if (i === sents.length - 1) u.onend = () => { SPK.playing = false; };
+      speechSynthesis.speak(u);
+    });
+  }
+  function showSpeech() {
+    S.view = 'speech';
+    const page = h('article', { class: 'page paper' }, h('h1', { text: 'Speech and tone' }));
+    page.append(h('p', { class: 'note', text: 'Turn a document into speech-ready forms. Each sentence is read for tone (questions, excitement, emphasis, hesitation, sarcasm, laughter) and unusual words get their phonemes from the library\u2019s pronunciation data. Output as SSML (for speech engines), an IPA transcription, or a package for an AI to read, understand or translate. Everything is made on this page; nothing is sent anywhere. Read aloud uses your device voice with each sentence\u2019s speed and pitch adjusted.' }));
+    const ta = h('textarea', { id: 'spellText', rows: '9', placeholder: 'Paste or type text here, or open a file\u2026', 'aria-label': 'Text to process', spellcheck: 'false' }); ta.value = SP.text;
+    ta.addEventListener('input', () => { SP.text = ta.value; });
+    const file = h('input', { type: 'file', accept: '.txt,.md,.markdown,.html,.htm,.rtf,.docx,.odt,.csv,text/*', hidden: true, onchange: async () => {
+      const f = file.files[0]; if (!f) return;
+      try { SP.text = await LC.spell.readFile(f); SP.name = f.name; showSpeech(); } catch (err) { toast(err.message || 'Could not read that file'); } file.value = '';
+    } });
+    const sel = (label, key, opts) => { const el = h('select', { 'aria-label': label, onchange: () => { SPK[key] = el.value; } }, opts.map(([v, l]) => h('option', { value: v, text: l }))); el.value = SPK[key]; return h('label', null, label + ' ', el); };
+    const target = h('input', { type: 'text', value: SPK.target, placeholder: 'e.g. Spanish', 'aria-label': 'Translate into', size: '14', oninput: () => { SPK.target = target.value; } });
+    page.append(h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Open a file\u2026', onclick: () => file.click() }), file, ' ', h('button', { class: 'chip', type: 'button', text: 'Clear', onclick: () => { SP.text = ''; SP.name = ''; SPK.result = ''; SPK.sents = null; showSpeech(); } }), SP.name ? ' File: ' + SP.name : ''), ta,
+      h('div', { class: 'form' }, h('div', { class: 'row' },
+        sel('Output', 'out', SPK_OUT), sel('Voice / IPA', 'lang', [['en-US', 'US English'], ['en-GB', 'UK English']]),
+        sel('Phonemes for', 'phonemes', [['hard', 'uncommon words'], ['all', 'every word'], ['none', 'no words']]), h('label', null, 'Translate into ', target))),
+      h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Build', onclick: () => buildSpeech() }), ' ',
+        h('button', { class: 'btn', type: 'button', text: '\u25b6 Read aloud / Stop', onclick: () => speakDoc() }), ' ',
+        h('button', { class: 'chip', type: 'button', text: 'Copy', onclick: () => copyText($('#spkOut').value, 'Copied') }), ' ',
+        h('button', { class: 'chip', type: 'button', text: 'Save', onclick: () => { const ext = { ssml: 'ssml', ipa: 'txt', ai: 'md', translate: 'md', tone: 'txt' }[SPK.out]; download((SP.name ? SP.name.replace(/\.[^.]+$/, '') : 'document') + '-' + SPK.out + '.' + ext, $('#spkOut').value, 'text/plain'); } })),
+      h('p', { class: 'note', id: 'spkStatus' }), h('textarea', { id: 'spkOut', rows: '14', readonly: true, 'aria-label': 'Result', spellcheck: 'false', style: 'width:100%;box-sizing:border-box;font-family:monospace' }), h('div', { id: 'spkTone' }));
+    setView(page); setSub(null);
+    $('#spkOut').value = SPK.result; drawTone();
+    $('#rightTitle').textContent = 'Thesaurus';
+    syncRibbon(); updateStatus();
+  }
+
   // ---------------------------------------------------------------- reference material (kept apart from the dictionary)
   let REF = null;
   LC.ref = o => { REF = o; };
@@ -1466,6 +1744,14 @@
       ['Fill in', FILL_MODES.map(([k, l], i) => ({ act: 'fillMode', arg: k, icon: ['✎', '⛏', '➕', '☰', '★'][i], label: l, on: () => S.view === 'fill' && S.fill.mode === k }))],
       ['My records', [{ act: 'exportUser', icon: '⬇', label: 'Export JSON' }, { act: 'exportUserSql', icon: '🗎', label: 'Export SQL' }, { act: 'importUser', icon: '⬆', label: 'Import' }]]
     ],
+    spell: [
+      ['Document', [{ act: 'spellOpen', icon: '\ud83d\udcc2', label: 'Open file', tip: 'Open a document to check' }, { act: 'spellRun', icon: '\u2714', label: 'Check', tip: 'Check the text for misspellings' }, { act: 'spellSave', icon: '\u2b07', label: 'Save .txt', tip: 'Save the corrected text' }]],
+      ['Ignore', [{ act: 'spellCaps', icon: 'ABC', label: 'ALL CAPS', tip: 'Skip ALL-CAPS words', on: () => !!SP.opts.caps }, { act: 'spellCap', icon: 'Abc', label: 'Capitalised', tip: 'Skip Capitalised words (names)', on: () => !!SP.opts.cap }]]
+    ],
+    speech: [
+      ['Output', SPK_OUT.map(([k, l], i) => ({ act: 'speechOut', arg: k, icon: ['</>', '\u0283', 'AI', '\u6587', '\u266a'][i], label: l, on: () => SPK.out === k }))],
+      ['Do', [{ act: 'speechBuild', icon: '\u2699', label: 'Build' }, { act: 'speechSay', icon: '\u25b6', label: 'Read aloud', tip: 'Read the text with its tone (your device voice)' }]]
+    ],
     find: [
       ['Search type', [['pattern', 'Pattern', 'c?t'], ['starts', 'Starts with', 'ab…'], ['ends', 'Ends with', '…ing'], ['contains', 'Contains', '…x…'], ['anagram', 'Anagram', '⇄'], ['letters', 'From letters', '🔤']].map(([k, l, i]) => ({ act: 'findMode', arg: k, icon: i, label: l, on: () => S.view === 'find' && S.find.mode === k }))]
     ],
@@ -1481,16 +1767,17 @@
     ],
     data: [
       ['My records', [{ act: 'exportUser', icon: '⬇', label: 'Export JSON' }, { act: 'exportUserSql', icon: '🗎', label: 'Export SQL' }, { act: 'importUser', icon: '⬆', label: 'Import' }]],
+      ['Backup', [{ act: 'exportPage', icon: '\ud83d\udcbe', label: 'Export & backup', tip: 'Back up or export your work, the library sections and the whole database' }]],
       ['Server', [{ act: 'account', icon: '👤', label: 'Account & users', tip: 'Claim the admin account, sign in, manage users and save your records on the server' }]],
       ['Data', [{ act: 'dataView', icon: '🗄', label: 'Data source', tip: 'Built-in files or a server database' }, { act: 'about', icon: 'ℹ', label: 'Sources & licences' }]]
     ]
   };
-  const TABS = [['home', 'Home'], ['dictionary', 'Dictionary'], ['thesaurus', 'Thesaurus'], ['browse', 'Browse A\u2013Z'], ['reference', 'Reference'], ['fill', 'Fill in'], ['find', 'Find words'], ['lists', 'Word lists'], ['view', 'View'], ['data', 'Data']];
+  const TABS = [['home', 'Home'], ['dictionary', 'Dictionary'], ['thesaurus', 'Thesaurus'], ['browse', 'Browse A\u2013Z'], ['reference', 'Reference'], ['fill', 'Fill in'], ['spell', 'Spell check'], ['speech', 'Speech'], ['find', 'Find words'], ['lists', 'Word lists'], ['view', 'View'], ['data', 'Data']];
   function noWord() { return !S.word; }
 
   function buildRibbon() {
     const tabs = $('#tabs'); tabs.replaceChildren();
-    TABS.forEach(([k, label]) => tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(S.set.tab === k), text: label, onclick: () => { setTab(k); if (k === 'browse' && S.view !== 'browse') showBrowse(); if (k === 'reference' && S.view !== 'ref') openRef(); if (k === 'fill' && S.view !== 'fill') showFill(); if (k === 'find' && S.view !== 'find') showFind(false); if (k === 'lists' && S.view !== 'lists') showBuiltIn(builtKey); } })));
+    TABS.forEach(([k, label]) => tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(S.set.tab === k), text: label, onclick: () => { setTab(k); if (k === 'browse' && S.view !== 'browse') showBrowse(); if (k === 'reference' && S.view !== 'ref') openRef(); if (k === 'fill' && S.view !== 'fill') showFill(); if (k === 'spell' && S.view !== 'spell') showSpell(); if (k === 'speech' && S.view !== 'speech') showSpeech(); if (k === 'find' && S.view !== 'find') showFind(false); if (k === 'lists' && S.view !== 'lists') showBuiltIn(builtKey); } })));
     const rp = h('div', { class: 'rp', role: 'tabpanel' });
     (RIBBON[S.set.tab] || []).forEach(([name, items]) => {
       const body = h('div', { class: 'grp-body' });
@@ -1502,9 +1789,17 @@
       });
       rp.append(h('div', { class: 'grp', 'data-g': name }, body, h('div', { class: 'grp-name', text: name })));
     });
-    $('#ribbon').replaceChildren(rp);
+    const arrow = (dir, glyph) => h('button', { class: 'rscroll ' + dir, type: 'button', tabindex: '-1', 'aria-label': 'Scroll ribbon ' + dir, text: glyph, hidden: true,
+      onclick: () => rp.scrollBy({ left: (dir === 'left' ? -1 : 1) * Math.max(160, rp.clientWidth * 0.6), behavior: 'smooth' }) });
+    const aL = arrow('left', '\u25c0'), aR = arrow('right', '\u25b6');
+    const edges = () => { aL.hidden = rp.scrollLeft < 2; aR.hidden = rp.scrollLeft + rp.clientWidth >= rp.scrollWidth - 2; };
+    rp.addEventListener('scroll', edges, { passive: true });
+    $('#ribbon').replaceChildren(rp, aL, aR);
+    ribbonEdges = edges; edges();
     syncRibbon();
   }
+  let ribbonEdges = null;
+  window.addEventListener('resize', () => { if (ribbonEdges) ribbonEdges(); });
   function syncRibbon() {
     $$('#ribbon .rb').forEach(b => {
       const it = b._it; if (!it) return;
@@ -1575,8 +1870,17 @@
     browseStatus(btn, k) { S.browse.s = k; S.browse.t = 'all'; S.browse.p = 0; setTab('browse'); showBrowse(); },
     editRec() { if (!S.word || S.view !== 'entry') return; S.editing = S.word; renderEntry(S.entry); const f = $('.uform'); if (f) f.scrollIntoView({ block: 'center' }); },
     exportUserSql() { download('librarycraft-my-records.sql', userSql(), 'text/plain'); },
+    spellOpen() { if (S.view !== 'spell') showSpell(); const f = $('#view input[type=file]'); if (f) f.click(); },
+    spellRun() { if (S.view !== 'spell') showSpell(); const t = $('#spellText'); if (t) SP.text = t.value; spellRun(); drawSpell(); },
+    spellSave() { const t = $('#spellText'); download((SP.name ? SP.name.replace(/\.[^.]+$/, '') : 'document') + '-checked.txt', t ? t.value : SP.text, 'text/plain'); },
+    spellCaps() { SP.opts.caps = !SP.opts.caps; store.set('spellopts', SP.opts); if (SP.res) { spellRun(true); drawSpell(); } syncRibbon(); },
+    spellCap() { SP.opts.cap = !SP.opts.cap; store.set('spellopts', SP.opts); if (SP.res) { spellRun(true); drawSpell(); } syncRibbon(); },
+    speechOut(btn, k) { SPK.out = k; if (S.view !== 'speech') showSpeech(); else { const sl = $('#view select'); if (sl) sl.value = k; } syncRibbon(); },
+    speechBuild() { if (S.view !== 'speech') showSpeech(); buildSpeech(); },
+    speechSay() { if (S.view !== 'speech') showSpeech(); speakDoc(); },
     fillMode(btn, k) { S.fill.mode = k; showFill(); },
     account() { setTab('data'); showAccount(); },
+    exportPage() { setTab('data'); showExport(); },
     exportUser() { download('librarycraft-my-records.json', JSON.stringify(S.user, null, 1), 'application/json'); },
     importUser() {
       const i = h('input', { type: 'file', accept: '.json', onchange: async () => {
