@@ -83,10 +83,12 @@ def load_entries(src):
         bd.lists.setdefault(lst, {})[w] = val
     for w, kind, terms in src.rows('SELECT word, kind, terms FROM moby' + src.order('moby')):
         E[w]['m' if kind == 'root' else 'mr'] = sp(terms)
-    for w, pos, syn, ant in src.rows('SELECT word, pos, synonyms, ant FROM roget' + src.order('roget')):
-        E[w].setdefault('r', []).append([pos, sp(syn), sp(ant)])
+    for w, pos, syn, ant, gloss, con, slang, page in src.rows('SELECT word, pos, synonyms, ant, gloss, concepts, slang, page FROM roget' + src.order('roget')):
+        E[w].setdefault('r', []).append([pos, sp(syn), sp(ant), gloss, [int(x) for x in con.split(',') if x], sp(slang), page])
     for w, pos, gl, syn, ant, ipa, et in src.rows('SELECT word, pos, glosses, syn, ant, ipa, etym FROM wiktionary' + src.order('wiktionary')):
         E[w].setdefault('x', []).append([pos, sp(gl), sp(syn), sp(ant), ipa, et])
+    for w, ipa, resp, hy, uk in src.rows('SELECT word, ipa, respell, hyph, uk FROM pron' + src.order('pron')):
+        E[w]['p'] = [ipa, resp, hy, uk]
     users = 0
     try:
         for w, pos, d, syn, ant, ex, note, upd in src.rows('SELECT word, pos, def, syn, ant, ex, note, updated FROM user_records'):
@@ -138,7 +140,7 @@ def main():
     stats = {'webster': sum(len(e.get('w', [])) for e in E.values()), 'wordnet': sum(len(e.get('t', [])) for e in E.values()),
              'oxford': sum(len(e.get('o', [])) for e in E.values()), 'modern': sum(len(e.get('g', [])) for e in E.values()),
              'moby': sum(1 for e in E.values() if e.get('m')), 'roget': sum(1 for e in E.values() if e.get('r')),
-             'wiktionary': sum(len(e.get('x', [])) for e in E.values()), 'lists': {k: len(v) for k, v in bd.lists.items()},
+             'wiktionary': sum(len(e.get('x', [])) for e in E.values()), 'pron': sum(1 for e in E.values() if e.get('p')), 'lists': {k: len(v) for k, v in bd.lists.items()},
              'wordlist': sum(1 for e in E.values() if bd.is_stub(e)), 'words': len(words), 'user': users,
              'built': meta.get('built', time.strftime('%Y-%m-%d'))}
     splits, nshards, shard_bytes, biggest = bd.write_shards([w for w in words if not bd.is_stub(bd.entries[w])])

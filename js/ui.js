@@ -280,6 +280,32 @@
     sec.append(head, h('div', { class: 'body' }, body));
     return sec;
   }
+  // Pronunciation card: respelling with the main stress in capitals, IPA, spelling, syllables and stress.
+  function pronCard(e) {
+    const [ipa, resp, hyph, uk] = e.p;
+    const syl = resp.split('-');
+    const at = syl.findIndex(x => /[A-Z]/.test(x));
+    const nth = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+    const row = (label, ...kids) => h('p', null, h('span', { class: 'pos', text: label + ' ' }), ...kids);
+    const card = h('div', { class: 'pron' }, h('h3', { text: 'Pronunciation' }));
+    card.append(row('Say it', h('b', { class: 'resp', text: resp }), '  ', h('span', { class: 'ipa', text: '/' + ipa + '/' }), '  ',
+      h('button', { class: 'chip', type: 'button', text: '\u25b6 Hear it', title: 'Say it aloud with your device voice', onclick: () => ACT.speak(null) })));
+    if (!/\s/.test(e.word)) card.append(row('Spelling', e.word.split('').join('-')));
+    card.append(row('Syllables', (hyph || syl.join('-')) + ' (' + syl.length + ')'));
+    card.append(row('Stress', syl.length === 1 ? 'one syllable' : at >= 0 ? 'on the ' + (nth[at] || (at + 1) + 'th') + ' syllable (' + syl[at] + ')' : 'no strong stress'));
+    if (uk) card.append(row('UK English', h('span', { class: 'ipa', text: uk })));
+    return card;
+  }
+
+  // Roget concept numbers: click one to open it in Reference > Roget concepts. Names fill in once the Reference data has loaded.
+  function openConcept(num) { S.ref.cat = 'roget'; S.ref.letter = ''; S.ref.group = -1; S.ref.q = num + ' '; S.ref.sel = null; setTab('reference'); openRef(); }
+  function conceptLine(nums, page) {
+    const line = h('div', { class: 'etym' }, 'Concepts: ');
+    const btns = nums.map(num => { const b = h('button', { class: 'chip', type: 'button', text: String(num), title: 'Open concept ' + num + ' in Reference', onclick: () => openConcept(num) }); line.append(b, ' '); return [num, b]; });
+    if (page) line.append(h('span', { class: 'note', text: ' \u00b7 book page ' + page }));
+    loadRef().then(() => { const rows = REF.chat.roget || []; btns.forEach(([num, b]) => { const r = rows.find(x => x[0].startsWith(num + ' ')); if (r) { b.textContent = r[0]; b.title = r[1].slice(0, 200); } }); }).catch(() => { /* names unavailable */ });
+    return line;
+  }
   const emptySection = k => section(k, 0, h('p', { class: 'empty', text: 'This source has no entry for the word.' }));
   const slangPlaceholder = () => section('s', 0, h('p', { class: 'empty', text: 'Checking the Reference lists and Urban Dictionary\u2026' }));
   function defBlock(pos, num, text, extra) {
@@ -297,6 +323,7 @@
     const nsrc = SRC_ORDER.filter(k => e[k] && e[k].length).length;
     sub.append(h('span', { class: 'badge', text: nsrc + (nsrc === 1 ? ' source' : ' sources') }));
     page.append(sub);
+    if (e.p) page.append(pronCard(e));
     if (!nsrc) page.append(relatedPanel(word));
     if (!nsrc || S.editing === word) page.append(userEditor(word, !nsrc));
     if (note && note.kind === 'stem') page.append(h('p', { class: 'note' }, 'Showing ', h('b', { text: note.to }), ' because ', h('b', { text: note.from }), ' is a form of it.'));
@@ -356,9 +383,11 @@
           return wrap;
         });
       } else if (k === 'r') {
-        body = e.r.map(([pos, syn, ant]) => {
-          const wrap = h('div', null, h('p', { class: 'pos', text: XPOS[pos] || pos }), chips(syn));
+        body = e.r.map(([pos, syn, ant, gloss, concepts, slang, page]) => {
+          const wrap = h('div', null, h('p', { class: 'pos', text: (XPOS[pos] || pos) + (gloss ? ' \u2014 ' + gloss : '') }), chips(syn));
+          if (slang && slang.length) wrap.append(h('div', { class: 'etym', text: 'Informal or slang: ' + slang.join(', ') }));
           if (ant && ant.length) wrap.append(h('div', { class: 'etym' }, 'Opposites: ', chips(ant)));
+          if (concepts && concepts.length) wrap.append(conceptLine(concepts, page));
           return wrap;
         });
       } else if (k === 'm') {
@@ -453,7 +482,7 @@
         if (rs.length) {
           body.append(h('div', { class: 'lh' }, h('i', { class: 'dots' }, h('i', { class: 'd-r' })), 'Roget\u2019s 21st Century Thesaurus'));
           rs.forEach((s, i) => body.append(h('div', { class: 'sense' },
-            h('header', null, h('span', { class: 'pos', text: POS[s[0]] }), h('span', { class: 'n', text: 'group ' + (i + 1) }),
+            h('header', null, h('span', { class: 'pos', text: POS[s[0]] }), h('span', { class: 'n', text: s[3] || ('group ' + (i + 1)) }),
               h('button', { class: 'cp', type: 'button', text: 'Copy', onclick: () => copyText(s[1].join(', '), 'Synonyms copied') })), chips(s[1]))));
         }
       }
@@ -1144,11 +1173,11 @@
   // ---------------------------------------------------------------- reference material (kept apart from the dictionary)
   let REF = null;
   LC.ref = o => { REF = o; };
-  const REF_CATS = [['chat', 'Chat & texting'], ['slang', 'Slang'], ['email', 'Email & work'], ['social', 'Social media'], ['gaming', 'Gaming'], ['emoticon', 'Emoticons'], ['emoji', 'Emoji'], ['tech', 'Computing & AI'], ['urban', 'Urban slang']];
+  const REF_CATS = [['chat', 'Chat & texting'], ['slang', 'Slang'], ['email', 'Email & work'], ['social', 'Social media'], ['gaming', 'Gaming'], ['emoticon', 'Emoticons'], ['emoji', 'Emoji'], ['tech', 'Computing & AI'], ['roget', 'Roget concepts'], ['urban', 'Urban slang']];
   const REF_BLURB = {
     chat: 'Abbreviations and short forms used in texts and chats.', slang: 'Slang and internet language.', email: 'Phrases, jargon and abbreviations common in email and at work.',
     social: 'Terms used on social networks.', gaming: 'Terms used by gamers.', emoticon: 'Text-only faces and symbols made from keyboard characters.',
-    emoji: 'Every standard emoji with its official name, plus notes on how people actually use the popular ones.', tech: 'Words used in computer science, programming, development and AI.', urban: 'User-written definitions from Urban Dictionary: the best-voted entry for about 112,000 popular words and phrases. Often crude, biased or simply wrong, so treat it as slang colour, not authority.'
+    emoji: 'Every standard emoji with its official name, plus notes on how people actually use the popular ones.', tech: 'Words used in computer science, programming, development and AI.', roget: 'The 837 numbered concepts of Roget\u2019s 21st Century Thesaurus, each with the words filed under it (private copy). Entries in the Roget section link here.', urban: 'User-written definitions from Urban Dictionary: the best-voted entry for about 112,000 popular words and phrases. Often crude, biased or simply wrong, so treat it as slang colour, not authority.'
   };
   function loadRef() {
     if (REF) return Promise.resolve();

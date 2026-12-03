@@ -175,6 +175,13 @@ def collect():
             if (t, m) not in seen:
                 seen.add((t, m)); out.append([t, m])
         chat[k] = out
+    try:
+        import roget2
+        rc = roget2.load()
+        if rc:
+            chat['roget'] = [[str(c['num']) + ' ' + c['name'], ', '.join(c['words'])] for c in rc['concepts']]
+    except Exception as ex:
+        print('roget concepts skipped:', ex)
     em = emoji()
     sc = shortcodes()
     for it in em['items']:

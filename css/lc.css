@@ -130,9 +130,9 @@ body.no-left #left,body.no-right #right{display:none}
 .badge.lv{background:var(--amber);border-color:var(--amber-d);color:#2a2000}
 .note{background:var(--info);border:1px solid var(--info-line);border-left:5px solid var(--amber);padding:8px 12px;border-radius:4px;margin:0 0 14px;color:var(--pageink)}
 .note b{font-weight:700}
-.glance{background:var(--info);border:1px solid var(--info-line);border-left:5px solid var(--amber);border-radius:4px;padding:10px 14px;margin:6px 0 18px}
-.glance h3{margin:0 0 4px;font:700 .8em "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.07em;color:var(--dim)}
-.glance p{margin:2px 0}
+.glance,.pron{background:var(--info);border:1px solid var(--info-line);border-left:5px solid var(--amber);border-radius:4px;padding:10px 14px;margin:6px 0 18px}
+.glance h3,.pron h3{margin:0 0 4px;font:700 .8em "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.07em;color:var(--dim)}
+.glance p,.pron p{margin:2px 0}
 .src{margin:0 0 14px;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .src>header{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--info);cursor:pointer;user-select:none}
 .src>header .dot{width:10px;height:10px;border-radius:50%}
@@ -283,3 +283,6 @@ body.busy,body.busy *{cursor:progress!important}
 .sug .ex{flex-basis:100%;color:var(--dim);font-style:italic;font-size:.9em}
 .sug .chip{margin-left:auto}
 @media print{.sug{display:none}}
+
+.pron .resp{font-size:1.15em;letter-spacing:.02em}
+.pron .ipa{font-family:"Segoe UI","Noto Sans",sans-serif;color:var(--dim)}

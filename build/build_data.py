@@ -312,6 +312,48 @@ def is_stub(e):
 
 
 DROPPED = set()
+ROGET_CONCEPTS = []
+
+
+def load_pron():
+    """US pronunciation from CMUdict, ipa-dict and Wiktionary IPA: [dotted IPA, respelling, hyphenation, UK IPA]."""
+    import pron
+    try:
+        import pyphen
+        dic = pyphen.Pyphen(lang='en_US')
+    except ImportError:
+        dic = None
+    cmu = pron.load_cmu(SRC / 'cmudict.dict') if (SRC / 'cmudict.dict').exists() else {}
+
+    def ipadict(name):
+        out = {}
+        p = SRC / name
+        if p.exists():
+            for line in open(p, encoding='utf8'):
+                if '\t' in line:
+                    a, b = line.rstrip('\n').split('\t', 1)
+                    out.setdefault(a.strip().lower(), b)
+        return out
+    us, uk = ipadict('ipadict_en_US.txt'), ipadict('ipadict_en_UK.txt')
+    n = {'cmu': 0, 'ipa-dict': 0, 'wiktionary': 0}
+    for w, e in entries.items():
+        if is_stub(e) or ' ' in w:
+            continue
+        phs, src = None, None
+        if w in cmu:
+            phs, src = cmu[w], 'cmu'
+        elif w in us:
+            phs, src = pron.ipa_to_phones(us[w]), 'ipa-dict'
+        elif e.get('x') and e['x'][0][4]:
+            phs, src = pron.ipa_to_phones(e['x'][0][4]), 'wiktionary'
+        r = pron.render(phs) if phs else None
+        if not r:
+            continue
+        hy = pron.hyphenate(w, dic) if dic else ''
+        ukv = uk.get(w, '').split(',')[0].strip()
+        e['p'] = [r[0], r[1], hy, ukv]
+        n[src] += 1
+    return n
 
 
 def load_wiktionary():
@@ -464,8 +506,10 @@ def write_sqlite(words):
     CREATE TABLE modern(word TEXT, def TEXT);
     CREATE TABLE wordlists(word TEXT, list TEXT, level TEXT);
     CREATE TABLE moby(word TEXT, kind TEXT, terms TEXT);
-    CREATE TABLE roget(word TEXT, pos TEXT, synonyms TEXT, ant TEXT);
+    CREATE TABLE roget(word TEXT, pos TEXT, synonyms TEXT, ant TEXT, gloss TEXT, concepts TEXT, slang TEXT, page INTEGER);
+    CREATE TABLE roget_concepts(num INTEGER, name TEXT, words TEXT);
     CREATE TABLE wiktionary(word TEXT, pos TEXT, glosses TEXT, syn TEXT, ant TEXT, ipa TEXT, etym TEXT);
+    CREATE TABLE pron(word TEXT, ipa TEXT, respell TEXT, hyph TEXT, uk TEXT);
     ''')
     for w in words:
         e = entries[w]
@@ -477,9 +521,11 @@ def write_sqlite(words):
         for i, s in enumerate(e.get('t', [])):
             db.execute('insert into senses values(?,?,?,?,?,?)', (w, i, s[0], '\t'.join(s[1]), '\t'.join(s[2]), '\t'.join(s[3]) if len(s) > 3 else ''))
         for rs in e.get('r', []):
-            db.execute('insert into roget values(?,?,?,?)', (w, rs[0], '\t'.join(rs[1]), '\t'.join(rs[2])))
+            db.execute('insert into roget values(?,?,?,?,?,?,?,?)', (w, rs[0], '\t'.join(rs[1]), '\t'.join(rs[2]), rs[3], ','.join(map(str, rs[4])), '\t'.join(rs[5]), rs[6]))
         for x in e.get('x', []):
             db.execute('insert into wiktionary values(?,?,?,?,?,?,?)', (w, x[0], '\t'.join(x[1]), '\t'.join(x[2]), '\t'.join(x[3]), x[4], x[5]))
+        if e.get('p'):
+            db.execute('insert into pron values(?,?,?,?,?)', (w, *e['p']))
         for d in e.get('g', []):
             db.execute('insert into modern values(?,?)', (w, d))
         if e.get('m'):
@@ -490,8 +536,10 @@ def write_sqlite(words):
             db.execute('insert into wordlists values(?,?,?)', (w, lst, ','.join(lv) if isinstance(lv, list) else str(lv)))
     db.executescript('''
     CREATE INDEX i_webster ON webster(word); CREATE INDEX i_oxford ON oxford(word);
-    CREATE INDEX i_senses ON senses(word); CREATE INDEX i_modern ON modern(word); CREATE INDEX i_lists ON wordlists(word); CREATE INDEX i_moby ON moby(word); CREATE INDEX i_roget ON roget(word); CREATE INDEX i_wikt ON wiktionary(word);
+    CREATE INDEX i_senses ON senses(word); CREATE INDEX i_modern ON modern(word); CREATE INDEX i_lists ON wordlists(word); CREATE INDEX i_moby ON moby(word); CREATE INDEX i_roget ON roget(word); CREATE INDEX i_wikt ON wiktionary(word); CREATE INDEX i_pron ON pron(word);
     ''')
+    for c in ROGET_CONCEPTS:
+        db.execute('insert into roget_concepts values(?,?,?)', (c['num'], c['name'], '\t'.join(c['words'])))
     db.commit()
     db.execute('VACUUM')
     db.close()
@@ -512,8 +560,10 @@ def write_mariadb(words):
     wr('oxford.csv', ((w, x, et) for w in words for x, et in entries[w].get('o', [])))
     wr('senses.csv', ((w, i, p, '\t'.join(s), '\t'.join(g), '\t'.join(a[0]) if a else '') for w in words for i, (p, s, g, *a) in enumerate(entries[w].get('t', []))))
     wr('modern.csv', ((w, x) for w in words for x in entries[w].get('g', [])))
-    wr('roget.csv', ((w, p, '\t'.join(s), '\t'.join(a)) for w in words for p, s, a in entries[w].get('r', [])))
+    wr('roget.csv', ((w, r[0], '\t'.join(r[1]), '\t'.join(r[2]), r[3], ','.join(map(str, r[4])), '\t'.join(r[5]), r[6]) for w in words for r in entries[w].get('r', [])))
+    wr('roget_concepts.csv', ((c['num'], c['name'], '\t'.join(c['words'])) for c in ROGET_CONCEPTS))
     wr('wiktionary.csv', ((w, x[0], '\t'.join(x[1]), '\t'.join(x[2]), '\t'.join(x[3]), x[4], x[5]) for w in words for x in entries[w].get('x', [])))
+    wr('pron.csv', ((w, *entries[w]['p']) for w in words if entries[w].get('p')))
     wr('moby.csv', [(w, k, '\t'.join(entries[w][f])) for w in words for k, f in (('root', 'm'), ('rev', 'mr')) if entries[w].get(f)])
     wr('wordlists.csv', ((w, k, ','.join(v) if isinstance(v, list) else v) for w in words for k, v in entries[w].get('l', {}).items()))
     (d / 'schema.sql').write_text('''-- LibraryCraft schema for MariaDB / MySQL (utf8mb4). Import with import.sh or import.ps1.
@@ -548,14 +598,16 @@ def main():
     stats['modern'] = load_modern(); print('modern terms', stats['modern'])
     stats['moby'] = load_moby(); print('moby roots', stats['moby'])
     if (SRC / 'roget.pdf').exists():
-        import roget
-        rg = roget.parse(str(SRC / 'roget.pdf'), set(entries))
-        for w, senses in rg.items():
+        import roget2
+        rg = roget2.load(set(entries))
+        for w, senses in rg['entries'].items():
             k = norm(w)
             if k:
-                E(k).setdefault('r', []).extend(senses)
-        stats['roget'] = len(rg); print('roget headwords', len(rg))
+                E(k).setdefault('r', []).extend([[x['pos'], x['syn'], x['ant'], x['gloss'], x['concepts'], x['slang'], x['page']] for x in senses])
+        ROGET_CONCEPTS.extend(rg['concepts'])
+        stats['roget'] = len(rg['entries']); print('roget headwords', len(rg['entries']), 'concepts', len(rg['concepts']))
     stats['wiktionary'] = load_wiktionary(); print('wiktionary entries', stats['wiktionary'])
+    stats['pron'] = load_pron(); print('pronunciations', stats['pron'])
     try:
         stats['lists'], miss = load_lists(); print('word lists', stats['lists'], 'unmatched level lines', dict(miss))
     except ImportError:

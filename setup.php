@@ -48,7 +48,7 @@ function clean_err(Throwable $e, array $p): string {
     return preg_replace('/\s+/', ' ', $m);
 }
 
-const TABLES = ['words', 'webster', 'oxford', 'senses', 'modern', 'wordlists', 'moby', 'roget', 'wiktionary', 'ref_terms', 'ref_emoji', 'ref_urban', 'meta'];
+const TABLES = ['words', 'webster', 'oxford', 'senses', 'modern', 'wordlists', 'moby', 'roget', 'roget_concepts', 'wiktionary', 'pron', 'ref_terms', 'ref_emoji', 'ref_urban', 'meta'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $p = $_POST;
@@ -104,6 +104,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
             jout(['ok' => true, 'created' => $made]);
+        }
+
+        if ($action === 'recreate') {
+            // Drop and recreate one table from schema.sql, so a table whose columns changed gets its new layout.
+            $t = (string)($p['table'] ?? '');
+            if (!in_array($t, TABLES, true)) throw new RuntimeException('Unknown table.');
+            $pdo = connect($p, true);
+            $made = false;
+            foreach (preg_split('/;\s*\n/', (string)file_get_contents($GLOBALS['schemaFile'])) as $st) {
+                if (preg_match('/CREATE TABLE\s+(?:IF NOT EXISTS\s+)?`?(\w+)`?/i', $st, $m) && $m[1] === $t) {
+                    $pdo->exec('DROP TABLE IF EXISTS ' . ident($t));
+                    $pdo->exec(preg_replace('/ENGINE=InnoDB\s*$/i', 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin', substr($st, strpos($st, 'CREATE TABLE'))));
+                    $made = true;
+                }
+            }
+            if (!$made) throw new RuntimeException('That table is not in schema.sql.');
+            jout(['ok' => true]);
         }
 
         if ($action === 'truncate') {
@@ -257,7 +274,7 @@ $('sync').onclick = async () => {
     diff.forEach(([k, v]) => say('  ' + k + ': server ' + (t.existing[k] === undefined ? 'missing' : t.existing[k].toLocaleString()) + ' \u2192 built data ' + v.toLocaleString()));
     await call('schema_missing');
     const total = diff.reduce((a, [, v]) => a + v, 0), ref = { n: 0 };
-    for (const [tbl, n] of diff) { say('Reloading ' + tbl + '...'); await call('truncate', { table: tbl }); if (n) await loadTable(tbl, n, total, ref); }
+    for (const [tbl, n] of diff) { say('Reloading ' + tbl + '...'); await call('recreate', { table: tbl }); if (n) await loadTable(tbl, n, total, ref); }
     $('pb').style.width = '100%';
     say('Sync complete. Run it again later whenever the built data changes.', 'ok');
     try { const r = await fetch('api/api.php?action=info', { cache: 'no-store' }); say('API check: ' + (await r.text()), r.ok ? 'ok' : 'bad'); } catch (e) {}

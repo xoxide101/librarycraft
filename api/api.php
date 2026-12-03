@@ -61,10 +61,12 @@ try {
         $x = all($pdo, 'SELECT def, etym FROM oxford WHERE word = ?', [$w]); if ($x) $e['o'] = $x;
         $x = all($pdo, 'SELECT pos, synonyms, gloss, ant FROM senses WHERE word = ? ORDER BY sense', [$w]);
         if ($x) $e['t'] = array_map(fn($r) => array_merge([$r[0], split_tabs($r[1]), split_tabs($r[2])], $r[3] !== '' ? [split_tabs($r[3])] : []), $x);
-        $x = all($pdo, 'SELECT pos, synonyms, ant FROM roget WHERE word = ?', [$w]);
-        if ($x) $e['r'] = array_map(fn($r) => [$r[0], split_tabs($r[1]), split_tabs($r[2])], $x);
+        $x = all($pdo, 'SELECT pos, synonyms, ant, gloss, concepts, slang, page FROM roget WHERE word = ?', [$w]);
+        if ($x) $e['r'] = array_map(fn($r) => [$r[0], split_tabs($r[1]), split_tabs($r[2]), $r[3], array_map('intval', array_filter(explode(',', (string)$r[4]), 'strlen')), split_tabs((string)$r[5]), (int)$r[6]], $x);
         $x = all($pdo, 'SELECT pos, glosses, syn, ant, ipa, etym FROM wiktionary WHERE word = ?', [$w]);
         if ($x) $e['x'] = array_map(fn($r) => [$r[0], split_tabs($r[1]), split_tabs($r[2]), split_tabs($r[3]), $r[4], $r[5]], $x);
+        $x = all($pdo, 'SELECT ipa, respell, hyph, uk FROM pron WHERE word = ?', [$w]);
+        if ($x) $e['p'] = [$x[0][0], $x[0][1], $x[0][2], $x[0][3]];
         $x = all($pdo, 'SELECT def FROM modern WHERE word = ?', [$w]); if ($x) $e['g'] = array_column($x, 0);
         foreach (all($pdo, 'SELECT kind, terms FROM moby WHERE word = ?', [$w]) as [$kind, $terms]) $e[$kind === 'root' ? 'm' : 'mr'] = split_tabs($terms);
         $l = [];
