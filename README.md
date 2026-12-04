@@ -20,6 +20,15 @@ This writes `data/` (static shards, SQLite, MariaDB import files). `sources/` an
 
 Serve the folder with any web server, or open `index.html` directly for the built-in files backend.
 
+## Translate, tone, style and export
+
+The Speech and tone view turns a document into another language, tone or style, then an encoding (SAM, SSML, IPA, plain text), and saves it as .txt, .md, .html, .json, .ssml or PDF (print dialog).
+
+- Offline: word-by-word gloss from small word lists (starter set for es, fr, de, it, pt built in; larger lists can be added as `data/lang/<code>.js` calling `LC.translate.register(code, {english: translation})`). Tone (urgency, formality, confidence, warmth) and style (slang, technical, formal, plain) are word and phrase rules, English only.
+- Optional AI: in the page's AI section enter an OpenAI-style chat completions address, model and key. They are kept in this browser only and the text is sent only when the option is on.
+
+Test with `node build/test_lang.js`.
+
 ## Words without definitions
 
 

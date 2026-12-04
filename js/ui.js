@@ -325,6 +325,31 @@
     return h('p', { class: 'def' }, num ? h('span', { class: 'n', text: num + '.' }) : null, pos ? h('span', { class: 'pos', text: pos + ' ' }) : null, linkify(text), extra);
   }
 
+  function translatePanel(word) {
+    const out = h('div', { class: 'note' });
+    const langs = LC.translate.LANGS.filter(l => l.code !== 'en');
+    const lang = h('select', { 'aria-label': 'Translate to' }, [h('option', { value: '', text: 'All available languages' })].concat(langs.map(l => h('option', { value: l.code, text: l.name }))));
+    lang.value = S.set.tlang || '';
+    async function go() {
+      S.set.tlang = lang.value; saveSet();
+      out.textContent = 'Looking up\u2026';
+      const codes = lang.value ? [lang.value] : langs.map(l => l.code);
+      await Promise.all(codes.map(c => LC.translate.loadPack(c)));
+      const rows = codes.map(c => [LC.translate.byCode(c).name, LC.translate.word(word, c)]).filter(r => r[1]);
+      out.textContent = '';
+      if (rows.length) rows.forEach(([n, w]) => out.append(h('div', null, h('b', { text: n + ': ' }), w.join(', '))));
+      else out.append('No offline translation for \u201c' + word + '\u201d' + (lang.value ? ' in that language' : '') + '. ');
+      if (lang.value && !rows.length && LC.translate.aiReady()) {
+        const msg = h('div', { text: 'Translating with the language model (the first time it downloads, which can take a while)\u2026' }); out.append(msg);
+        try {
+          const r = await LC.translate.run(word, { to: lang.value, useAI: true, onProgress: m => { msg.textContent = m; } });
+          msg.textContent = (r.provider === 'ai' || r.provider === 'online') ? '\u2192 ' + r.text : 'The language model could not run (' + (r.notes[0] || 'unknown reason') + ').';
+        } catch (err) { msg.textContent = 'Translation failed: ' + (err.message || err); }
+      } else if (!rows.length) out.append(lang.value ? 'Turn the translation engine on in the Convert tab.' : 'Pick a language to translate it with the language model.');
+    }
+    return h('details', { class: 'glance' }, h('summary', { text: 'Translate this word' }), h('div', { class: 'row' }, lang, ' ', h('button', { class: 'chip', type: 'button', text: 'Translate', onclick: go })), out);
+  }
+
   function renderEntry(e, note) {
     const word = e.word, S_ = S.set.src;
     const page = h('article', { class: 'page paper' + (S.set.ety ? '' : ' hide-ety') + (S.set.ex ? '' : ' hide-ex') + (S.set.gl ? '' : ' hide-gl') });
@@ -349,6 +374,7 @@
       gl.forEach(([pos, t]) => box.append(h('p', null, pos ? h('span', { class: 'pos', text: pos + ' ' }) : null, linkify(sentence(t)))));
       page.append(box);
     }
+    page.append(translatePanel(word));
     let shown = 0;
     SRC_ORDER.forEach(k => {
       if (!S_[k]) return;
@@ -1396,8 +1422,21 @@
   }
 
   // ---------------------------------------------------------------- speech: phonemes, SSML, tone, AI input
-  const SPK = { out: 'sam', lang: 'en-US', phonemes: 'hard', target: '', result: '', sents: null, ipa: new Map(), busy: false, playing: false };
-  const SPK_OUT = [['sam', 'SAM phonemes'], ['ssml', 'SSML'], ['ipa', 'IPA text'], ['ai', 'For AI'], ['translate', 'Translate'], ['tone', 'Tone only']];
+  const SPK = { out: 'sam', lang: 'en-US', phonemes: 'hard', target: '', result: '', sents: null, ipa: new Map(), busy: false, playing: false,
+    to: 'en', style: '', tone: { urgency: 0, formality: '', confidence: '', warmth: '' }, fmt: 'txt', useAI: false, doc: null };
+  const SPK_OUT = [['sam', 'SAM phonemes'], ['ssml', 'SSML'], ['ipa', 'IPA text'], ['ai', 'For AI'], ['translate', 'Translate'], ['tone', 'Tone only'], ['text', 'Text only']]
+    .concat(Object.entries(LC.docexport.ENCODERS).map(([k, v]) => [k, v.label]));
+  const SPK_ICON = { sam: 'SAM', ssml: '</>', ipa: '\u0283', ai: 'AI', translate: '\u6587', tone: '\u266a', text: 'Txt', morse: '-.-', binary: '01', hex: '0x', base64: 'B64', rot13: 'R13' };
+  const isViewSpeech = () => S.view === 'speech' || S.view === 'convert';
+  function speechExport(fmt, pdf) {
+    if (!SPK.doc) return toast('Build first');
+    const d = Object.assign({}, SPK.doc, { text: $('#spkOut').value });
+    if (pdf) {
+      const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to save as PDF');
+      w.document.write(LC.docexport.toHTML(d)); w.document.close(); w.focus(); setTimeout(() => w.print(), 300); return;
+    }
+    download(LC.docexport.filename(d, fmt), LC.docexport.format(d, fmt), LC.docexport.FORMATS[fmt].type);
+  }
   async function loadPhonemes(words, uk, progress) {
     const map = SPK.ipa, todo = words.filter(w => !map.has(w + (uk ? '|uk' : '')));
     let i = 0, done = 0;
@@ -1419,11 +1458,19 @@
     const status = $('#spkStatus'), box = $('#spkOut');
     if (!SP.text.trim()) { toast('Add some text first'); return; }
     SPK.busy = true;
-    const sents = LC.speech.analyze(SP.text);
+    status.textContent = 'Preparing the text\u2026';
+    const tone = Object.assign({}, SPK.tone, { urgency: Number(SPK.tone.urgency) || 0 });
+    const conv = await LC.translate.run(SP.text, { to: SPK.to, style: SPK.style, tone, useAI: SPK.useAI, onProgress: m => { const s = $('#spkStatus'); if (s) s.textContent = m; } });
+    const lg = LC.translate.byCode(SPK.to);
+    SPK.target = lg && SPK.to !== 'en' ? lg.name : '';
+    if (SPK.to !== 'en' && SPK.out === 'sam') conv.notes.push('SAM is English-only, so these pronunciations are guessed by rule.');
+    const convNote = [conv.provider === 'ai' ? 'Written by your AI service.' : '', conv.changes.length ? conv.changes.length + ' tone/style change' + (conv.changes.length === 1 ? '' : 's') + (conv.changes.length <= 8 ? ': ' + conv.changes.map(c => (c.from || '+') + ' \u2192 ' + (c.to || '\u2205')).join(', ') : '') + '.' : ''].concat(conv.notes).filter(Boolean).join(' ');
+    const sents = LC.speech.analyze(conv.text);
     SPK.sents = sents;
     let ipa = new Map();
     const need = ['sam', 'ai', 'translate'].includes(SPK.out) ? 'all' : SPK.phonemes;
-    if (SPK.out !== 'tone' && need !== 'none') {
+    const encOut = !!LC.docexport.ENCODERS[SPK.out];
+    if (SPK.out !== 'tone' && SPK.out !== 'text' && !encOut && need !== 'none') {
       const words = LC.speech.wordsToLookup(sents, need);
       status.textContent = 'Looking up ' + words.length.toLocaleString() + ' pronunciations\u2026';
       ipa = await loadPhonemes(words, SPK.lang === 'en-GB', (d, n) => { status.textContent = 'Looking up pronunciations: ' + d + ' of ' + n; });
@@ -1431,11 +1478,15 @@
     const o = { lang: SPK.lang, phonemes: SPK.phonemes, comments: true, target: SPK.target };
     let samNote = '';
     if (SPK.out === 'sam') { const r = LC.speech.toSAM(sents, ipa, { comments: true }); SPK.result = r.text; samNote = r.guessed.length ? ' ' + r.guessed.length + ' words had no stored pronunciation and were guessed by rule.' : ''; }
+    else if (SPK.out === 'text') SPK.result = conv.text;
+    else if (encOut) SPK.result = LC.docexport.encode(SPK.out, conv.text);
     else SPK.result = SPK.out === 'ssml' ? LC.speech.toSSML(sents, ipa, o) : SPK.out === 'ipa' ? LC.speech.toIPAText(sents, ipa)
       : SPK.out === 'ai' ? LC.speech.toAIPackage(sents, ipa, Object.assign({ purpose: 'ai', sam: true }, o)) : SPK.out === 'translate' ? LC.speech.toAIPackage(sents, ipa, Object.assign({ purpose: 'translate', sam: true }, o))
       : (() => { const pf = LC.speech.profile(sents); return 'Overview\n- intents: ' + pf.intents.join(', ') + '\n- sentiment: ' + pf.sentiment + '\n- register: ' + pf.register + '\n\n' + sents.map((s, i) => (i + 1) + '. ' + s.text + '\n   intent: ' + s.intent + '; feeling: ' + s.attitude.sentiment + '; tone: ' + (s.tone.tags.join(', ') || 'neutral') + '\n').join(''); })();
     SPK.busy = false;
-    status.textContent = sents.length + ' sentence' + (sents.length === 1 ? '' : 's') + ', ' + ipa.size.toLocaleString() + ' words with a phoneme.' + samNote;
+    SPK.doc = { text: SPK.result, title: SP.name || 'document', lang: SPK.to, encoding: SPK.out === 'text' ? 'text' : SPK.out,
+      settings: { language: SPK.to, style: SPK.style, tone, output: SPK.out }, provider: conv.provider };
+    status.textContent = sents.length + ' sentence' + (sents.length === 1 ? '' : 's') + ', ' + ipa.size.toLocaleString() + ' words with a phoneme.' + samNote + (convNote ? ' ' + convNote : '');
     box.value = SPK.result;
     drawTone();
   }
@@ -1460,10 +1511,13 @@
       speechSynthesis.speak(u);
     });
   }
-  function showSpeech() {
-    S.view = 'speech';
-    const page = h('article', { class: 'page paper' }, h('h1', { text: 'Speech and tone' }));
-    page.append(h('p', { class: 'note', text: 'Turn a document into speech-ready forms. Each sentence is read for tone (questions, excitement, emphasis, hesitation, sarcasm, laughter) and unusual words get their phonemes from the library\u2019s pronunciation data. Output as SSML (for speech engines), an IPA transcription, or a package for an AI to read, understand or translate. Everything is made on this page; nothing is sent anywhere. Read aloud uses your device voice with each sentence\u2019s speed and pitch adjusted.' }));
+  function showSpeech(mode) {
+    if (mode) SPK.mode = mode;
+    const conv = SPK.mode === 'convert';
+    S.view = conv ? 'convert' : 'speech';
+    const page = h('article', { class: 'page paper' }, h('h1', { text: conv ? 'Convert a document' : 'Speech and tone' }));
+    if (conv) page.append(h('p', { class: 'note', text: 'Open or paste a document, pick a target language, a style and tone, and an output form (plain text, SAM, SSML, IPA, Morse, binary, hex, Base64, ROT13), then Build and save it. Offline, translation is a word-by-word gloss; turn on the optional AI service below for full translation.' }));
+    else page.append(h('p', { class: 'note', text: 'Turn a document into speech-ready forms. Each sentence is read for tone (questions, excitement, emphasis, hesitation, sarcasm, laughter) and unusual words get their phonemes from the library\u2019s pronunciation data. Output as SSML (for speech engines), an IPA transcription, or a package for an AI to read, understand or translate. Everything is made on this page; nothing is sent anywhere. Read aloud uses your device voice with each sentence\u2019s speed and pitch adjusted.' }));
     const ta = h('textarea', { id: 'spellText', rows: '9', placeholder: 'Paste or type text here, or open a file\u2026', 'aria-label': 'Text to process', spellcheck: 'false' }); ta.value = SP.text;
     ta.addEventListener('input', () => { SP.text = ta.value; });
     const file = h('input', { type: 'file', accept: LC.spell.accept, hidden: true, onchange: async () => {
@@ -1471,15 +1525,40 @@
       try { SP.text = await LC.spell.readFile(f); SP.name = f.name; showSpeech(); } catch (err) { toast(err.message || 'Could not read that file'); } file.value = '';
     } });
     const sel = (label, key, opts) => { const el = h('select', { 'aria-label': label, onchange: () => { SPK[key] = el.value; } }, opts.map(([v, l]) => h('option', { value: v, text: l }))); el.value = SPK[key]; return h('label', null, label + ' ', el); };
-    const target = h('input', { type: 'text', value: SPK.target, placeholder: 'e.g. Spanish', 'aria-label': 'Translate into', size: '14', oninput: () => { SPK.target = target.value; } });
-    page.append(h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Open a file\u2026', onclick: () => file.click() }), file, ' ', h('button', { class: 'chip', type: 'button', text: 'Clear', onclick: () => { SP.text = ''; SP.name = ''; SPK.result = ''; SPK.sents = null; showSpeech(); } }), SP.name ? ' File: ' + SP.name : ''), ta,
+    const selMap = (label, get, set, opts) => { const el = h('select', { 'aria-label': label, onchange: () => set(el.value) }, opts.map(([v, l]) => h('option', { value: v, text: l }))); el.value = get(); return h('label', null, label + ' ', el); };
+    const toneSel = (label, k, opts) => selMap(label, () => String(SPK.tone[k]), v => { SPK.tone[k] = v; }, opts);
+    const aiCfg = LC.translate.getConfig(); SPK.useAI = aiCfg.enabled !== false;
+    const aiField = (k, label, ph, type) => h('label', null, label + ' ', h('input', { type: type || 'text', value: aiCfg[k] || '', placeholder: ph, 'aria-label': label, size: '26', autocomplete: 'off', oninput: ev => { const c = LC.translate.getConfig(); c[k] = ev.target.value.trim(); LC.translate.setConfig(c); } }));
+    const exportDoc = speechExport;
+    page.append(h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Open a file\u2026', onclick: () => file.click() }), file, ' ', h('button', { class: 'chip', type: 'button', text: 'Clear', onclick: () => { SP.text = ''; SP.name = ''; SPK.result = ''; SPK.sents = null; SPK.doc = null; showSpeech(); } }), SP.name ? ' File: ' + SP.name : ''), ta,
       h('div', { class: 'form' }, h('div', { class: 'row' },
         sel('Output', 'out', SPK_OUT), sel('Voice / IPA', 'lang', [['en-US', 'US English'], ['en-GB', 'UK English']]),
-        sel('Phonemes for', 'phonemes', [['hard', 'uncommon words'], ['all', 'every word'], ['none', 'no words']]), h('label', null, 'Translate into ', target))),
+        sel('Phonemes for', 'phonemes', [['hard', 'uncommon words'], ['all', 'every word'], ['none', 'no words']]),
+        selMap('Language', () => SPK.to, v => { SPK.to = v; }, LC.translate.LANGS.map(l => [l.code, l.name + (l.code !== 'en' && !l.pack ? ' (AI only)' : '')]))),
+        h('div', { class: 'row' },
+          selMap('Style', () => SPK.style, v => { SPK.style = v; }, [['', 'Unchanged']].concat(Object.entries(LC.style.STYLES).map(([k, s]) => [k, s.label]))),
+          toneSel('Urgency', 'urgency', [['0', 'None'], ['1', 'Soon'], ['2', 'Urgent'], ['3', 'Critical']]),
+          toneSel('Formality', 'formality', [['', 'Unchanged'], ['formal', 'Formal'], ['casual', 'Casual']]),
+          toneSel('Confidence', 'confidence', [['', 'Unchanged'], ['assertive', 'Assertive'], ['hedged', 'Hedged']]),
+          toneSel('Warmth', 'warmth', [['', 'Unchanged'], ['warm', 'Warm'], ['direct', 'Direct']]))),
+      h('details', { class: 'form' }, h('summary', { text: 'Translation engine: offline, local model or service' }),
+        h('p', { class: 'note', text: 'By default (Automatic) short text goes to a free public lookup that needs no download, and longer text or restyling uses a model inside this browser: WebGPU (Qwen2.5 3B) when available, otherwise a no-GPU NLLB translator. The model downloads once on first use and keeps your text on this device (the online lookup does not); if either fails, the offline word-by-word gloss is used. You can instead use Ollama or llama.cpp running on your own computer, a model that runs inside this browser (WebGPU, or the no-GPU option which only translates and downloads a model on first use), or any OpenAI-style service. Only Ollama, llama.cpp and custom addresses receive your text; browser models keep it on this device. Settings, including any key, stay in this browser.' }),
+        h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: aiCfg.online !== false, onchange: ev => { const c = LC.translate.getConfig(); c.online = ev.target.checked; LC.translate.setConfig(c); } }), ' Automatic mode: quick online lookup for short text (sends it to a free public translation service, MyMemory; nothing to download)'),
+        h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: aiCfg.enabled !== false, onchange: ev => { const c = LC.translate.getConfig(); c.enabled = ev.target.checked; LC.translate.setConfig(c); SPK.useAI = ev.target.checked; } }), ' Use this engine (untick for offline rules only)'),
+        h('div', { class: 'row' },
+          selMap('Engine', () => aiCfg.backend || 'auto', v => {
+            const c = LC.translate.getConfig(), b = LC.translate.BACKENDS[v]; c.backend = v;
+            c.url = b.url || ''; c.model = b.model || ''; LC.translate.setConfig(c); showSpeech();
+          }, Object.entries(LC.translate.BACKENDS).map(([k, b]) => [k, b.label])),
+          (['webgpu', 'wasm', 'auto', undefined].includes(aiCfg.backend)) ? null : aiField('url', 'Address', 'chat completions URL'),
+          (!aiCfg.backend || aiCfg.backend === 'auto') ? null : aiField('model', 'Model', 'model name'),
+          (['webgpu', 'wasm', 'auto', undefined].includes(aiCfg.backend)) ? null : aiField('key', 'Key', 'optional', 'password'))),
       h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Build', onclick: () => buildSpeech() }), ' ',
         h('button', { class: 'btn', type: 'button', text: '\u25b6 Read aloud / Stop', onclick: () => speakDoc() }), ' ',
         h('button', { class: 'chip', type: 'button', text: 'Copy', onclick: () => copyText($('#spkOut').value, 'Copied') }), ' ',
-        h('button', { class: 'chip', type: 'button', text: 'Save', onclick: () => { const ext = { sam: 'txt', ssml: 'ssml', ipa: 'txt', ai: 'md', translate: 'md', tone: 'txt' }[SPK.out]; download((SP.name ? SP.name.replace(/\.[^.]+$/, '') : 'document') + '-' + SPK.out + '.' + ext, $('#spkOut').value, 'text/plain'); } })),
+        selMap('Save as', () => SPK.fmt, v => { SPK.fmt = v; }, [['txt', '.txt'], ['md', '.md'], ['html', '.html'], ['json', '.json'], ['ssml', '.ssml']]), ' ',
+        h('button', { class: 'chip', type: 'button', text: 'Save', onclick: () => exportDoc(SPK.fmt) }), ' ',
+        h('button', { class: 'chip', type: 'button', text: 'Save as PDF', title: 'Opens the print dialog: choose Save as PDF', onclick: () => exportDoc('html', true) })),
       h('p', { class: 'note', id: 'spkStatus' }), h('textarea', { id: 'spkOut', rows: '14', readonly: true, 'aria-label': 'Result', spellcheck: 'false', style: 'width:100%;box-sizing:border-box;font-family:monospace' }), h('div', { id: 'spkTone' }));
     setView(page); setSub(null);
     $('#spkOut').value = SPK.result; drawTone();
@@ -1793,8 +1872,12 @@
       ['Ignore', [{ act: 'spellCaps', icon: 'ABC', label: 'ALL CAPS', tip: 'Skip ALL-CAPS words', on: () => !!SP.opts.caps }, { act: 'spellCap', icon: 'Abc', label: 'Capitalised', tip: 'Skip Capitalised words (names)', on: () => !!SP.opts.cap }]]
     ],
     speech: [
-      ['Output', SPK_OUT.map(([k, l], i) => ({ act: 'speechOut', arg: k, icon: ['SAM', '</>', '\u0283', 'AI', '\u6587', '\u266a'][i], label: l, on: () => SPK.out === k }))],
+      ['Output', SPK_OUT.map(([k, l], i) => ({ act: 'speechOut', arg: k, icon: SPK_ICON[k], label: l, on: () => SPK.out === k }))],
       ['Do', [{ act: 'speechBuild', icon: '\u2699', label: 'Build' }, { act: 'speechSay', icon: '\u25b6', label: 'Read aloud', tip: 'Read the text with its tone (your device voice)' }]]
+    ],
+    convert: [
+      ['Output', SPK_OUT.map(([k, l]) => ({ act: 'speechOut', arg: k, icon: SPK_ICON[k], label: l, on: () => SPK.out === k }))],
+      ['Do', [{ act: 'speechBuild', icon: '\u2699', label: 'Build' }, { act: 'speechSave', icon: '\u2b07', label: 'Save', tip: 'Save the result in the chosen format' }, { act: 'speechPdf', icon: 'PDF', label: 'Save as PDF', tip: 'Opens the print dialog' }]]
     ],
     find: [
       ['Search type', [['pattern', 'Pattern', 'c?t'], ['starts', 'Starts with', 'ab…'], ['ends', 'Ends with', '…ing'], ['contains', 'Contains', '…x…'], ['anagram', 'Anagram', '⇄'], ['letters', 'From letters', '🔤']].map(([k, l, i]) => ({ act: 'findMode', arg: k, icon: i, label: l, on: () => S.view === 'find' && S.find.mode === k }))]
@@ -1816,12 +1899,12 @@
       ['Data', [{ act: 'dataView', icon: '🗄', label: 'Data source', tip: 'Built-in files or a server database' }, { act: 'about', icon: 'ℹ', label: 'Sources & licences' }]]
     ]
   };
-  const TABS = [['home', 'Home'], ['dictionary', 'Dictionary'], ['thesaurus', 'Thesaurus'], ['browse', 'Browse A\u2013Z'], ['reference', 'Reference'], ['fill', 'Fill in'], ['spell', 'Spell check'], ['speech', 'Speech'], ['find', 'Find words'], ['lists', 'Word lists'], ['view', 'View'], ['data', 'Data']];
+  const TABS = [['home', 'Home'], ['dictionary', 'Dictionary'], ['thesaurus', 'Thesaurus'], ['browse', 'Browse A\u2013Z'], ['reference', 'Reference'], ['fill', 'Fill in'], ['spell', 'Spell check'], ['speech', 'Speech'], ['convert', 'Convert'], ['find', 'Find words'], ['lists', 'Word lists'], ['view', 'View'], ['data', 'Data']];
   function noWord() { return !S.word; }
 
   function buildRibbon() {
     const tabs = $('#tabs'); tabs.replaceChildren();
-    TABS.forEach(([k, label]) => tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(S.set.tab === k), text: label, onclick: () => { setTab(k); if (k === 'browse' && S.view !== 'browse') showBrowse(); if (k === 'reference' && S.view !== 'ref') openRef(); if (k === 'fill' && S.view !== 'fill') showFill(); if (k === 'spell' && S.view !== 'spell') showSpell(); if (k === 'speech' && S.view !== 'speech') showSpeech(); if (k === 'find' && S.view !== 'find') showFind(false); if (k === 'lists' && S.view !== 'lists') showBuiltIn(builtKey); } })));
+    TABS.forEach(([k, label]) => tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(S.set.tab === k), text: label, onclick: () => { setTab(k); if (k === 'browse' && S.view !== 'browse') showBrowse(); if (k === 'reference' && S.view !== 'ref') openRef(); if (k === 'fill' && S.view !== 'fill') showFill(); if (k === 'spell' && S.view !== 'spell') showSpell(); if (k === 'speech' && S.view !== 'speech') showSpeech('speech'); if (k === 'convert' && S.view !== 'convert') showSpeech('convert'); if (k === 'find' && S.view !== 'find') showFind(false); if (k === 'lists' && S.view !== 'lists') showBuiltIn(builtKey); } })));
     const rp = h('div', { class: 'rp', role: 'tabpanel' });
     (RIBBON[S.set.tab] || []).forEach(([name, items]) => {
       const body = h('div', { class: 'grp-body' });
@@ -1919,9 +2002,11 @@
     spellSave() { const t = $('#spellText'); download((SP.name ? SP.name.replace(/\.[^.]+$/, '') : 'document') + '-checked.txt', t ? t.value : SP.text, 'text/plain'); },
     spellCaps() { SP.opts.caps = !SP.opts.caps; store.set('spellopts', SP.opts); if (SP.res) { spellRun(true); drawSpell(); } syncRibbon(); },
     spellCap() { SP.opts.cap = !SP.opts.cap; store.set('spellopts', SP.opts); if (SP.res) { spellRun(true); drawSpell(); } syncRibbon(); },
-    speechOut(btn, k) { SPK.out = k; if (S.view !== 'speech') showSpeech(); else { const sl = $('#view select'); if (sl) sl.value = k; } syncRibbon(); },
-    speechBuild() { if (S.view !== 'speech') showSpeech(); buildSpeech(); },
-    speechSay() { if (S.view !== 'speech') showSpeech(); speakDoc(); },
+    speechOut(btn, k) { SPK.out = k; if (!isViewSpeech()) showSpeech(); else { const sl = $('#view select'); if (sl) sl.value = k; } syncRibbon(); },
+    speechBuild() { if (!isViewSpeech()) showSpeech(); buildSpeech(); },
+    speechSay() { if (!isViewSpeech()) showSpeech(); speakDoc(); },
+    speechSave() { speechExport(SPK.fmt); },
+    speechPdf() { speechExport('html', true); },
     refCat(btn, k) { S.ref.cat = k; S.ref.letter = ''; S.ref.group = -1; S.ref.q = ''; S.ref.sel = null; setTab('reference'); openRef(); },
     refExplain() { if (S.view !== 'ref') openRef().then(() => ACT.refExplain()); else { const d = $('.rtrans'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); const t = d.querySelector('textarea'); if (t) t.focus(); } } },
     refExport() { if (S.ref.cat === 'urban') return toast('Urban slang is large; export it from the server in Export and backup'); exportReference(S.ref.cat, 'csv').catch(() => toast('Reference data not found')); },
