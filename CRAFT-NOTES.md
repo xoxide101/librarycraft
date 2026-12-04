@@ -1,6 +1,6 @@
 # LibraryCraft in the Craft apps
 
-LibraryCraft is ArtCraft's open-source app (github.com/storytold/librarycraft), hosted here as its web build. One thing is added
+LibraryCraft is the user's own app (this repo): a dictionary, thesaurus and language engine (about 1.57 million words), meant to work on its own and as a shared word service for the other Craft apps. One thing is added
 round it, and nothing inside LibraryCraft is changed: the Craft bar along the top (Log in / Log out, Open from My files, Save to
 My files, Save to this computer) and the apps bar at the left.
 
@@ -11,3 +11,8 @@ My files, Save to this computer) and the apps bar at the left.
 - After a new LibraryCraft release is put on the server: `python C:\Users\raver\craft-deploy\artcraft-wrap.py librarycraft`, then the
   deploy. The script starts again from the server's new page.
 - For scripts and helpers: `window.CraftHostBar` (files, open, save, close, state, api).
+
+## Plan (2026-12-04, from the user)
+- Reading is open to everyone, no login: look-ups, spell check, thesaurus, slang, translation, encodings (SAM, SSML, IPA). api/api.php reads already need no login.
+- Changes need a role: adding words and layers, checking against sources, filling missing definitions (api/auth.php: admin, editor, viewer).
+- Other apps use it in two ways: load its js from ../librarycraft/js/ (same server, like EmailCraft loading ContactsCraft), or call api/api.php over HTTP (agents, other servers).
