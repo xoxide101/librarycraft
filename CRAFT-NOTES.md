@@ -16,3 +16,4 @@ My files, Save to this computer) and the apps bar at the left.
 - Reading is open to everyone, no login: look-ups, spell check, thesaurus, slang, translation, encodings (SAM, SSML, IPA). api/api.php reads already need no login.
 - Changes need a role: adding words and layers, checking against sources, filling missing definitions (api/auth.php: admin, editor, viewer).
 - Other apps use it in two ways: load its js from ../librarycraft/js/ (same server, like EmailCraft loading ContactsCraft), or call api/api.php over HTTP (agents, other servers).
+- Later (user's decision): move its roles to Craft roles in AccountCraft (one login). Standalone with its own accounts for now.
