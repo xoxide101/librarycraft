@@ -7,6 +7,7 @@
   'use strict';
   const LC = (window.LC = window.LC || {});
   const V = window.LC_V || '1';
+  const BASE = window.LC_BASE || '';   // where data/ is, when another Craft app loads the engine (craft-words.js sets '../librarycraft/')
   const F = { W: 1, O: 2, T: 4, G: 8, L: 16, M: 32, R: 64, V: 128, X: 256, U: 512 };
   LC.F = F;
 
@@ -209,18 +210,18 @@
       id: 'static',
       label: 'Built-in files (works offline)',
       async loadIndex() {
-        await loadScript('data/index.js?v=' + V);
+        await loadScript(BASE + 'data/index.js?v=' + V);
         return LC._index;
       },
       async getLists() {
-        await loadScript('data/lists.js?v=' + V);
+        await loadScript(BASE + 'data/lists.js?v=' + V);
         return LC._lists;
       },
       async getEntry(word) {
         if (LC.flagsOf(word) === F.V) return { word, v: 1 };
         const key = LC.shardKey(word);
         if (!shards[key]) {
-          if (!inflight.has(key)) inflight.set(key, loadScript('data/s/' + key + '.js?v=' + V).finally(() => inflight.delete(key)));
+          if (!inflight.has(key)) inflight.set(key, loadScript(BASE + 'data/s/' + key + '.js?v=' + V).finally(() => inflight.delete(key)));
           await inflight.get(key);
         }
         const e = shards[key] && shards[key][word];
