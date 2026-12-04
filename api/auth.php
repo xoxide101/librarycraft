@@ -48,8 +48,40 @@ function role_of($r): string { return in_array($r, ROLES, true) ? $r : 'viewer';
 
 function public_user(array $r): array { return ['id' => (int)$r[0], 'username' => $r[1], 'email' => $r[2], 'role' => $r[3]]; }
 
+// ---- the Craft account (one login for every Craft app): the page sends its login as x-craft-token, we ask AccountCraft
+// who that is (cached a minute). The Craft owner (main site admin) is a LibraryCraft admin; everyone else has the right
+// set for them in AccountCraft › People › Apps › Rights in the apps (viewer until then). One place for every app's people.
+function craft_account_url(): string {
+    $cfg = $GLOBALS['cfg'] ?? [];
+    if (is_array($cfg) && !empty($cfg['account'])) return rtrim((string)$cfg['account'], '/');
+    $base = rtrim(str_replace('\\', '/', dirname(dirname($_SERVER['SCRIPT_NAME'] ?? '/'))), '/');   // /craft/librarycraft
+    return rtrim(str_replace('\\', '/', dirname($base)), '/') . '/accountcraft/account.php';
+}
+function craft_user(): ?array {
+    $tok = (string)($_SERVER['HTTP_X_CRAFT_TOKEN'] ?? '');
+    if (!preg_match('/^[a-f0-9]{64}$/', $tok)) return null;
+    $dir = sys_get_temp_dir() . '/librarycraft-acct'; $f = "$dir/" . hash('sha256', $tok) . '.json';
+    if (is_file($f) && filemtime($f) > time() - 60) { $u = json_decode((string)file_get_contents($f), true); return is_array($u) && $u ? $u : null; }
+    $url = craft_account_url();
+    $full = preg_match('#^https?://#', $url) ? $url : 'http://127.0.0.1:' . ($_SERVER['SERVER_PORT'] ?? 80) . $url;
+    $ctx = stream_context_create(['http' => ['method' => 'GET', 'timeout' => 4, 'ignore_errors' => true, 'header' => "x-craft-token: $tok\r\nHost: " . ($_SERVER['HTTP_HOST'] ?? 'localhost') . "\r\n"]]);
+    $j = json_decode((string)@file_get_contents("$full/api/me", false, $ctx), true);
+    $u = is_array($j) && isset($j['user']['id']) && ($j['user']['status'] ?? '') === 'active' ? $j['user'] : null;
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    @file_put_contents($f, json_encode($u ?: false));
+    if (mt_rand(1, 50) === 1) foreach ((array)glob("$dir/*.json") as $g) if (filemtime($g) < time() - 3600) @unlink($g);
+    return $u;
+}
+function craft_member(array $c): ?array {
+    $apps = $c['apps'] ?? null;                                  // null = every app
+    if (is_array($apps) && !in_array('librarycraft', $apps, true)) return null;
+    $right = (string)(((array)($c['approles'] ?? []))['librarycraft'] ?? 'viewer');
+    $role = ($c['role'] ?? '') === 'owner' ? 'admin' : role_of($right);
+    return ['id' => 0, 'craftId' => (string)$c['id'], 'username' => (string)($c['name'] ?? ''), 'email' => (string)($c['email'] ?? ''), 'role' => $role, 'craft' => true, 'craftRole' => (string)($c['role'] ?? 'user'), 'display' => (string)($c['display'] ?? '')];
+}
+
 function current_user(PDO $pdo): ?array {
-    if (empty($_SESSION['uid'])) return null;
+    if (empty($_SESSION['uid'])) { $c = craft_user(); return $c ? craft_member($c) : null; }
     try {
         $r = all($pdo, 'SELECT id, username, email, role, pw_version, active FROM users WHERE id = ?', [(int)$_SESSION['uid']]);
     } catch (Throwable $e) { return null; }
@@ -62,7 +94,7 @@ function need_user(PDO $pdo, array $roles = []): array {
     if (!$u) fail('Sign in first.', 401);
     if ($roles && !in_array($u['role'], $roles, true)) fail('Your account does not have permission for that.', 403);
     $h = $_SERVER['HTTP_X_LC_CSRF'] ?? '';
-    if (!hash_equals($_SESSION['csrf'], (string)$h)) fail('Session expired. Reload the page.', 403);
+    if (empty($u['craft']) && !hash_equals($_SESSION['csrf'], (string)$h)) fail('Session expired. Reload the page.', 403);   // a header login cannot be forged by another site
     return $u;
 }
 
@@ -103,7 +135,7 @@ try {
     if ($action === 'status') {
         $u = current_user($pdo);
         $res = ['ok' => true, 'available' => true, 'configured' => $users > 0, 'claimable' => $users === 0, 'signed' => (bool)$u, 'user' => $u, 'csrf' => $_SESSION['csrf'],
-                'roles' => ROLES, 'minPassword' => MIN_PW, 'resetFile' => RESET_FILE, 'resetReady' => reset_allowed($root)];
+                'roles' => ROLES, 'minPassword' => MIN_PW, 'resetFile' => RESET_FILE, 'resetReady' => reset_allowed($root), 'craftAccounts' => true];
         if ($users === 0) { $res['claimFile'] = CLAIM_FILE; $res['claimCodeReady'] = claim_code($root, true) !== null; }
         out($res);
     }

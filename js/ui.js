@@ -4,9 +4,10 @@
   const LC = window.LC;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  let onStore = null;   // set below: your things also go to your Craft account when you are logged in
   const store = {
     get(k, d) { try { const v = localStorage.getItem('lc.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem('lc.' + k, JSON.stringify(v)); } catch (e) { /* private mode: keep going */ } }
+    set(k, v) { try { localStorage.setItem('lc.' + k, JSON.stringify(v)); } catch (e) { /* private mode: keep going */ } if (onStore) onStore(k); }
   };
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -814,9 +815,13 @@
   // ---------------------------------------------------------------- accounts on the server database
   const AUTH = { csrf: '', st: null };
   const authBase = () => { const c = store.get('backend', { kind: 'static', url: '' }); const u = c.kind === 'api' && c.url ? c.url : 'api/api.php'; return u.replace(/[^/?]*(\?.*)?$/, '') + 'auth.php'; };
+  // The Craft account (one login for every Craft app): its login goes with every call as x-craft-token.
+  const craftOn = () => !!(window.CraftAccount && window.CraftAccount.user && window.CraftAccount.user());
+  const craftTok = () => { try { if (!craftOn()) return ''; const c = JSON.parse(localStorage.getItem('craft-account') || 'null'); return (c && c.token) || ''; } catch (e) { return ''; } };
   async function authCall(action, body) {
+    const tok = craftTok();
     const r = await fetch(authBase() + '?action=' + action, { method: body ? 'POST' : 'GET', credentials: 'include', cache: 'no-store',
-      headers: Object.assign({ 'Content-Type': 'application/json' }, AUTH.csrf ? { 'X-LC-CSRF': AUTH.csrf } : {}), body: body ? JSON.stringify(body) : undefined });
+      headers: Object.assign({ 'Content-Type': 'application/json' }, AUTH.csrf ? { 'X-LC-CSRF': AUTH.csrf } : {}, tok ? { 'x-craft-token': tok } : {}), body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({ ok: false, error: 'The server did not answer with data.' }));
     if (j.csrf) AUTH.csrf = j.csrf;
     return j;
@@ -834,6 +839,8 @@
     authCall('records_put', { records: recs }).then(j => { if (!j.ok) toast('Not saved to the server: ' + (j.error || 'error')); }).catch(() => toast('Not saved to the server'));
   }
   function dropRecord(w) { if (S.set.autosync && canWrite()) authCall('records_delete', { word: w }).catch(() => { /* offline */ }); }
+  window.addEventListener('craft-account', async () => { await authRefresh(); if (S.view === 'account') showAccount(); updateStatus(); });
+  window.addEventListener('load', () => { if (craftOn()) authRefresh().then(() => updateStatus()); });
   const ROLE_TEXT = { admin: 'Admin: everything, including adding and managing users.', editor: 'Editor: can save and change records on the server.', viewer: 'Viewer: can sign in and read records, but not change them.' };
 
   async function showAccount() {
@@ -867,7 +874,13 @@
             field('User name', 'acUser'), field('Email address', 'acEmail', 'email'), field('Password (at least ' + (st.minPassword || 10) + ' characters)', 'acPw', 'password'), field('Repeat the password', 'acPw2', 'password'), field('Claim code', 'acCode', 'text', 'XXXX-XXXX'),
             h('div', { class: 'count' }, h('button', { class: 'btn', type: 'submit', text: 'Claim admin' }))));
       } else if (!st.signed) {
-        p.append(h('h2', { text: 'Sign in' }),
+        p.append(h('h2', { text: 'Log in with your Craft account' }),
+          h('p', { class: 'note', text: 'One user ID and password for every Craft app. LibraryCraft\u2019s rights come from AccountCraft \u203a People \u203a Apps (Viewer, Editor or Admin); the site\u2019s main admin is an admin here too.' }),
+          h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Log in', onclick: () => window.CraftAccount && window.CraftAccount.loginDialog ? window.CraftAccount.loginDialog() : (location.href = '../accountcraft/') }), ' ',
+            h('a', { class: 'chip', href: '../accountcraft/', text: 'Ask for an account' })));
+        const old = h('details', null, h('summary', { text: 'LibraryCraft\u2019s own accounts (older, before the Craft account)' }));
+        p.append(old);
+        old.append(h('h2', { text: 'Sign in' }),
           h('form', { class: 'form', onsubmit: ev => { ev.preventDefault(); run('login', { username: val('acUser'), password: val('acPw') }, j => toast('Signed in as ' + j.user.username)); } },
             field('User name or email', 'acUser'), field('Password', 'acPw', 'password'), h('div', { class: 'count' }, h('button', { class: 'btn', type: 'submit', text: 'Sign in' }))),
           h('details', null, h('summary', { text: 'Forgot the password?' }),
@@ -877,7 +890,9 @@
               field('User name or email of the account', 'rsUser'), field('New password', 'rsPw', 'password'), h('div', { class: 'count' }, h('button', { class: 'btn', type: 'submit', text: 'Reset password' })))));
       } else {
         const u = st.user;
-        p.append(h('div', { class: 'rcard' }, h('div', { style: 'flex:1' }, h('h3', { text: u.username }), h('p', { text: u.email + ' \u00b7 ' + u.role }), h('p', { class: 'note', text: ROLE_TEXT[u.role] || '' })),
+        if (u.craft) p.append(h('div', { class: 'rcard' }, h('div', { style: 'flex:1' }, h('h3', { text: u.display || u.username }), h('p', { text: 'Craft account ' + u.username + ' \u00b7 ' + u.role + (u.craftRole === 'owner' ? ' (main site admin)' : '') }), h('p', { class: 'note', text: (ROLE_TEXT[u.role] || '') + ' Rights are set in AccountCraft \u203a People \u203a Apps.' })),
+          h('button', { class: 'chip', type: 'button', text: 'Log out', onclick: () => window.CraftAccount && window.CraftAccount.logout && window.CraftAccount.logout() })));
+        else p.append(h('div', { class: 'rcard' }, h('div', { style: 'flex:1' }, h('h3', { text: u.username }), h('p', { text: u.email + ' \u00b7 ' + u.role + ' \u00b7 LibraryCraft\u2019s own account (older)' }), h('p', { class: 'note', text: ROLE_TEXT[u.role] || '' })),
           h('button', { class: 'chip', type: 'button', text: 'Sign out', onclick: () => run('logout', {}, () => { AUTH.csrf = ''; toast('Signed out'); }) })));
         // records
         const nLocal = Object.keys(S.user).length;
@@ -892,13 +907,15 @@
               let n = 0; Object.keys(j.records).forEach(w => { const r = j.records[w], mine = S.user[w]; if (!mine || (+r.t || 0) > (+mine.t || 0)) { S.user[w] = r; n++; } });
               saveUser(); toast(n + ' records loaded from the server'); draw(); } })),
           h('label', { class: 'check' }, auto, ' Save to the server automatically whenever I save a record here'));
-        // password
-        p.append(h('h2', { text: 'Change my password' }),
+        // password (a Craft account changes it on the account page)
+        if (u.craft) p.append(h('p', { class: 'note' }, 'Your password: ', h('a', { href: '../accountcraft/', text: 'AccountCraft' }), ' (one password for every Craft app).'));
+        else p.append(h('h2', { text: 'Change my password' }),
           h('form', { class: 'form', onsubmit: ev => { ev.preventDefault(); if (val('cpNew') !== val('cpNew2')) { toast('The two new passwords differ'); return; } run('change_password', { current: val('cpOld'), password: val('cpNew') }, () => toast('Password changed')); } },
             field('Current password', 'cpOld', 'password'), field('New password', 'cpNew', 'password'), field('Repeat the new password', 'cpNew2', 'password'), h('div', { class: 'count' }, h('button', { class: 'btn', type: 'submit', text: 'Change password' }))));
         if (u.role === 'admin') {
           const box = h('div', null, h('p', { class: 'note', text: 'Loading users\u2026' }));
-          p.append(h('h2', { text: 'Users and permissions' }), h('div', null, Object.keys(ROLE_TEXT).map(k => h('p', { class: 'note', text: ROLE_TEXT[k] }))), box);
+          p.append(h('h2', { text: 'People and permissions' }), h('div', null, Object.keys(ROLE_TEXT).map(k => h('p', { class: 'note', text: ROLE_TEXT[k] }))),
+            h('p', { class: 'note' }, 'Craft accounts: give rights in ', h('a', { href: '../accountcraft/', text: 'AccountCraft \u203a People \u203a Apps' }), '. Below: LibraryCraft\u2019s own older accounts, kept until everyone uses the Craft account.'), box);
           authCall('user_list').then(j => {
             if (!j.ok) { box.replaceChildren(h('p', { class: 'empty', text: j.error || 'Could not list users' })); return; }
             const roleSel = (cur, id) => { const s = h('select', { id, 'aria-label': 'Role' }, ['admin', 'editor', 'viewer'].map(r => h('option', { value: r, text: r }))); s.value = cur; return s; };
@@ -1240,8 +1257,8 @@
   }
 
   // ---------------------------------------------------------------- spell check a document
-  const SP = { text: '', name: '', pos: 0, opts: store.get('spellopts', { caps: true, cap: false }), ignore: new Set(), mine: new Set(store.get('mydict', [])), res: null, list: false };
-  const saveMine = () => store.set('mydict', [...SP.mine]);
+  const SP = { text: '', name: '', pos: 0, opts: store.get('spellopts', { caps: true, cap: false }), ignore: new Set(), mine: new Set([...store.get('mydict', []), ...(() => { try { return JSON.parse(localStorage.getItem('craft-words-mine') || '[]'); } catch (e) { return []; } })()]), res: null, list: false };
+  const saveMine = () => { store.set('mydict', [...SP.mine]); try { localStorage.setItem('craft-words-mine', JSON.stringify([...SP.mine])); } catch (e) { /* full */ } };
   function spellRun(keepPos) {
     SP.res = LC.spell.check(SP.text, SP.ignore, SP.mine, SP.opts);
     if (!keepPos) SP.pos = 0;
@@ -1341,6 +1358,25 @@
     if (o.spellopts && typeof o.spellopts === 'object') { Object.assign(SP.opts, o.spellopts); store.set('spellopts', SP.opts); }
     return n;
   }
+  // ---- your LibraryCraft things follow your Craft account: the same document as a backup file, kept in AccountCraft as
+  // data/librarycraft/state (one format for the file, the browser and the account). Logging in merges it into this browser.
+  const ACCT_APP = 'librarycraft', ACCT_KEY = 'state';
+  let acctTimer = 0, acctPulling = false;
+  onStore = (k) => {
+    if (acctPulling || !BACKUP_KEYS.some(x => x[0] === k) || !(window.CraftAccount && window.CraftAccount.user && window.CraftAccount.user())) return;
+    clearTimeout(acctTimer); acctTimer = setTimeout(() => { window.CraftAccount.put(ACCT_APP, ACCT_KEY, backupObject()).catch(() => { /* offline: the next change tries again */ }); }, 1500);
+  };
+  async function acctPull() {
+    if (!(window.CraftAccount && window.CraftAccount.user && window.CraftAccount.user())) return;
+    acctPulling = true;
+    try { const o = await window.CraftAccount.get(ACCT_APP, ACCT_KEY); if (o && o.app === 'librarycraft-backup') { restoreBackup(o); renderLeft(); updateStatus(); } }
+    catch (e) { /* the account server is away: keep working in this browser */ }
+    finally { acctPulling = false; }
+    onStore('settings');   // and send back the merged whole
+  }
+  let acctWho = '';
+  const acctCheck = () => { const u = window.CraftAccount && window.CraftAccount.user && window.CraftAccount.user(); const id = (u && u.id) || ''; if (id && id !== acctWho) acctPull(); acctWho = id; };
+  window.addEventListener('craft-account', acctCheck); window.addEventListener('load', acctCheck);
   const csvCell = v => { v = String(v == null ? '' : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   const stamp = () => new Date().toISOString().slice(0, 10);
   function downloadBlob(name, parts, type) {
