@@ -1,6 +1,6 @@
 # LibraryCraft in the Craft apps
 
-LibraryCraft is the user's own app (this repo): a dictionary, thesaurus and language engine (about 1.57 million words), meant to work on its own and as a shared word service for the other Craft apps. One thing is added
+LibraryCraft is the user's own app (this repo, built with GitHub Copilot): a dictionary, thesaurus and language engine (about 1.57 million words), meant to work on its own and as a shared word service for the other Craft apps. One thing is added
 round it, and nothing inside LibraryCraft is changed: the Craft bar along the top (Log in / Log out, Open from My files, Save to
 My files, Save to this computer) and the apps bar at the left.
 
