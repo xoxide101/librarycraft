@@ -1806,6 +1806,7 @@
     S.view = 'about';
     const row = (n, d, l) => h('tr', null, h('td', null, h('i', { class: 'dots' }, ''), n), h('td', { text: d }), h('td', { text: l }));
     setView(h('article', { class: 'page paper' }, h('h1', { text: 'Sources and licences' }),
+      h('p', { class: 'note' }, 'Also see the ', h('a', { href: '../_info/', target: '_blank', rel: 'noopener', text: 'cheat sheet of apps' }), ': who makes what, what it clones and where it runs.'),
       h('table', { class: 't' }, h('thead', null, h('tr', null, h('th', { text: 'Source' }), h('th', { text: 'What it is' }), h('th', { text: 'Licence' }))),
         h('tbody', null,
           row("Webster's 1913", 'Unabridged dictionary, about 112,000 words, via English-Dictionary-SQLite', 'Public domain'),
@@ -1893,7 +1894,8 @@
     ],
     reference: [
       ['Category', REF_CATS.map(([k, l]) => ({ act: 'refCat', arg: k, icon: { chat: '\ud83d\udcac', slang: '\ud83d\udde3', email: '\u2709', social: '\ud83d\udc65', gaming: '\ud83c\udfae', emoticon: ':-)', emoji: '\ud83d\ude00', tech: '\ud83d\udcbb', roget: 'R', urban: 'U' }[k], label: l.replace(' & texting', '').replace(' & work', '').replace(' media', '').replace('Computing & AI', 'Computing').replace(' concepts', '').replace(' slang', ''), tip: l, on: () => S.view === 'ref' && S.ref.cat === k }))],
-      ['Tools', [{ act: 'refExplain', icon: '\ud83d\udd0e', label: 'Explain text', tip: 'Paste a message to explain its shorthand and emoji' }, { act: 'refExport', icon: '\u2b07', label: 'Export CSV', tip: 'Save this category as a CSV file' }]]
+      ['Tools', [{ act: 'refExplain', icon: '\ud83d\udd0e', label: 'Explain text', tip: 'Paste a message to explain its shorthand and emoji' }, { act: 'refExport', icon: '\u2b07', label: 'Export CSV', tip: 'Save this category as a CSV file' }]],
+      ['Craft apps', [{ act: 'appsInfo', icon: '\ud83d\udccb', label: 'App cheat sheet', tip: 'Open the cheat sheet of apps: who makes what, what it clones and where it runs' }]]
     ],
     browse: [
       ['Show', BROWSE_TYPES.map(([k, l], i) => ({ act: 'browseType', arg: k, icon: ['\u2211', 'Aa', 'a-b', '\u201c\u201d'][i], label: l.replace(' (hyphenated)', ''), on: () => S.view === 'browse' && S.browse.t === k }))],
@@ -1932,7 +1934,7 @@
       ['My records', [{ act: 'exportUser', icon: '⬇', label: 'Export JSON' }, { act: 'exportUserSql', icon: '🗎', label: 'Export SQL' }, { act: 'importUser', icon: '⬆', label: 'Import' }]],
       ['Backup', [{ act: 'exportPage', icon: '\ud83d\udcbe', label: 'Export & backup', tip: 'Back up or export your work, the library sections and the whole database' }]],
       ['Server', [{ act: 'account', icon: '👤', label: 'Account & users', tip: 'Claim the admin account, sign in, manage users and save your records on the server' }]],
-      ['Data', [{ act: 'dataView', icon: '🗄', label: 'Data source', tip: 'Built-in files or a server database' }, { act: 'about', icon: 'ℹ', label: 'Sources & licences' }]]
+      ['Data', [{ act: 'dataView', icon: '🗄', label: 'Data source', tip: 'Built-in files or a server database' },       { act: 'about', icon: 'ℹ', label: 'Sources & licences' }]]
     ]
   };
   const TABS = [['home', 'Home'], ['dictionary', 'Dictionary'], ['thesaurus', 'Thesaurus'], ['browse', 'Browse A\u2013Z'], ['reference', 'Reference'], ['fill', 'Fill in'], ['spell', 'Spell check'], ['speech', 'Speech'], ['convert', 'Convert'], ['find', 'Find words'], ['lists', 'Word lists'], ['view', 'View'], ['data', 'Data']];
@@ -2064,7 +2066,8 @@
     reading() { const both = S.set.left || S.set.right; S.set.left = S.set.right = !both; saveSet(); applyPanes(); syncRibbon(); },
     width(btn, k) { S.set.width = k; saveSet(); applyLayout(); syncRibbon(); },
     dataView() { showData(); },
-    about() { showAbout(); }
+    about() { showAbout(); },
+    appsInfo() { window.open('../_info/', '_blank', 'noopener'); }
   };
   function applyTheme(t) {
     S.set.theme = t; saveSet(); document.body.dataset.theme = t; document.documentElement.dataset.theme = t; syncRibbon();
