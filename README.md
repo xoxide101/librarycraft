@@ -2,6 +2,12 @@
 
 A self-hosted reference library in an Office-style web app. First module: a dictionary and thesaurus with ~206,000 headwords, search-as-you-type, spelling suggestions, word forms, wildcard/anagram finder, Oxford/Longman/OPAL word-list levels, saved lists and export.
 
+## Android App (Math & Algebra Calculator APK)
+
+Download the standalone offline Android APK (**83.8 KB**, Android 7.0+):
+- **Latest Release Download:** [LibraryCraft-Math-Calculator.apk](https://github.com/xoxide101/librarycraft/releases/download/v0.3.0/LibraryCraft-Math-Calculator.apk)
+- **In-Repo Copy:** [`LibraryCraft-Math-Calculator.apk`](./LibraryCraft-Math-Calculator.apk) (source in [`android-calc/`](./android-calc/))
+
 Static files plus an optional PHP API. See `docs/DATABASES.md` for the data backends.
 
 ## Build the data
