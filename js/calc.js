@@ -56,20 +56,35 @@
     try { localStorage.setItem('lc.calc.progs', JSON.stringify(progs)); } catch (e) {}
   }
 
+  function loadState() {
+    try {
+      const s = JSON.parse(localStorage.getItem('lc.calc.state') || 'null');
+      return s && typeof s === 'object' ? s : {};
+    } catch (e) { return {}; }
+  }
+  const savedSt = loadState();
+
+  function haptic() {
+    try {
+      if (window.LCAndroid && typeof window.LCAndroid.haptic === 'function') window.LCAndroid.haptic();
+      else if (navigator.vibrate) navigator.vibrate(8);
+    } catch (e) {}
+  }
+
   const CS = {
     mode: 'sci',        // 'std' | 'sci' | 'sharp' | 'prog'
     expr: '',
     preview: '',
     err: '',
-    deg: true,
+    deg: savedSt.deg !== undefined ? !!savedSt.deg : true,
     inv: false,
-    mem: 0,
-    hasMem: false,
-    ans: 0,
-    hist: [],
+    mem: Number(savedSt.mem) || 0,
+    hasMem: !!savedSt.hasMem,
+    ans: Number(savedSt.ans) || 0,
+    hist: Array.isArray(savedSt.hist) ? savedSt.hist.slice(0, 30) : [],
     showHist: false,
     // Sharp procedural state
-    regs: { A: 3, B: 4, C: 5, D: 0, X: 0, Y: 0 },
+    regs: Object.assign({ A: 3, B: 4, C: 5, D: 0, X: 0, Y: 0 }, savedSt.regs || {}),
     progs: loadProgs(),
     selProg: 'heron',
     stepOut: [],
@@ -77,6 +92,15 @@
     base: 10,
     progVal: 255
   };
+
+  function saveState() {
+    try {
+      localStorage.setItem('lc.calc.state', JSON.stringify({
+        deg: CS.deg, mem: CS.mem, hasMem: CS.hasMem, ans: CS.ans,
+        hist: CS.hist.slice(0, 30), regs: CS.regs
+      }));
+    } catch (e) {}
+  }
 
   function fmt(x) {
     if (typeof x !== 'number' || !Number.isFinite(x)) return String(x);
@@ -166,7 +190,7 @@
     const degTag = h('button', {
       type: 'button', class: 'cs-pill on', text: CS.deg ? 'DEG' : 'RAD',
       title: 'Switch degrees / radians',
-      onclick: () => { CS.deg = !CS.deg; updateDisplay(); degTag.textContent = CS.deg ? 'DEG' : 'RAD'; }
+      onclick: () => { haptic(); CS.deg = !CS.deg; saveState(); updateDisplay(); degTag.textContent = CS.deg ? 'DEG' : 'RAD'; }
     });
     const invTag = h('span', { class: 'cs-pill' + (CS.inv ? ' on' : ''), text: CS.mode === 'sharp' ? '2ndF' : 'INV', hidden: !CS.inv });
     const memTag = h('span', { class: 'cs-pill' + (CS.hasMem ? ' on' : ''), text: 'M = ' + fmt(CS.mem), hidden: !CS.hasMem });
@@ -187,7 +211,15 @@
       type: 'text', inputmode: 'none', class: 'calc-expr', value: CS.expr, placeholder: '0',
       'aria-label': 'Calculator expression', autocomplete: 'off', spellcheck: 'false'
     });
-    const prevOut = h('div', { class: 'calc-prev', 'aria-live': 'polite', text: CS.err || CS.preview });
+    const prevOut = h('div', {
+      class: 'calc-prev', 'aria-live': 'polite', title: 'Tap to copy result',
+      style: 'cursor:pointer',
+      text: CS.err || CS.preview,
+      onclick: () => {
+        const val = CS.preview || CS.expr || fmt(CS.ans);
+        if (val) { haptic(); copyText(val, 'Copied ' + val); }
+      }
+    });
     screen.append(exprIn, prevOut);
 
     function updateDisplay() {
@@ -227,6 +259,7 @@
         prevOut.textContent = fr && fr.d > 1 ? `= ${fr.text}` : '';
         prevOut.classList.remove('err');
         histBtn.textContent = `🕘 History (${CS.hist.length})`;
+        saveState();
         if (CS.showHist) drawHistory();
       } catch (e) {
         CS.err = e.message;
@@ -236,20 +269,24 @@
     }
 
     function push(tok) {
+      haptic();
       CS.expr += tok;
       updateDisplay();
     }
     function backspace() {
+      haptic();
       CS.expr = CS.expr.slice(0, -1);
       updateDisplay();
     }
     function clearAll() {
+      haptic();
       CS.expr = '';
       CS.preview = '';
       CS.err = '';
       updateDisplay();
     }
     function memOp(op) {
+      haptic();
       let cur = CS.ans;
       if (CS.expr.trim()) {
         try { cur = evalSafe(autoCloseParens(CS.expr)); } catch (e) {}
@@ -261,6 +298,7 @@
       else if (op === 'MS') { CS.mem = cur; CS.hasMem = true; toast('Stored in M: ' + fmt(CS.mem)); }
       memTag.hidden = !CS.hasMem;
       memTag.textContent = 'M = ' + fmt(CS.mem);
+      saveState();
     }
 
     exprIn.addEventListener('input', () => { CS.expr = exprIn.value; updateDisplay(); });

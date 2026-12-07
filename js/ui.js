@@ -2055,7 +2055,11 @@
     ],
     data: [
       ['My records', [{ act: 'exportUser', icon: '⬇', label: 'Export JSON' }, { act: 'exportUserSql', icon: '🗎', label: 'Export SQL' }, { act: 'importUser', icon: '⬆', label: 'Import' }]],
-      ['Backup', [{ act: 'exportPage', icon: '\ud83d\udcbe', label: 'Export & backup', tip: 'Back up or export your work, the library sections and the whole database' }]],
+      ['Backup', [
+        { act: 'wsBackup', icon: '📦', label: 'Backup all', tip: 'One-click JSON backup of all Notes, Flashcards, Snippets, Bookmarks, Notebooks & Settings' },
+        { act: 'wsRestore', icon: '📥', label: 'Restore all', tip: 'Restore a LibraryCraft workspace backup (.json)' },
+        { act: 'exportPage', icon: '\ud83d\udcbe', label: 'Export & backup', tip: 'Back up or export your work, the library sections and the whole database' }
+      ]],
       ['Server', [{ act: 'account', icon: '👤', label: 'Account & users', tip: 'Claim the admin account, sign in, manage users and save your records on the server' }]],
       ['Data', [{ act: 'dataView', icon: '🗄', label: 'Data source', tip: 'Built-in files or a server database' }, { act: 'about', icon: 'ℹ', label: 'Sources & licences' }]]
     ]
@@ -2292,6 +2296,8 @@
     browseStatus(btn, k) { S.browse.s = k; S.browse.t = 'all'; S.browse.p = 0; setTab('browse'); showBrowse(); },
     editRec() { if (!S.word || S.view !== 'entry') return; S.editing = S.word; renderEntry(S.entry); const f = $('.uform'); if (f) f.scrollIntoView({ block: 'center' }); },
     exportUserSql() { download('librarycraft-my-records.sql', userSql(), 'text/plain'); },
+    wsBackup() { if (LC.power) LC.power.exportBackup(); },
+    wsRestore() { if (LC.power) LC.power.importBackup(); },
     spellOpen() { if (S.view !== 'spell') showSpell(); const f = $('#view input[type=file]'); if (f) f.click(); },
     spellRun() { if (S.view !== 'spell') showSpell(); const t = $('#spellText'); if (t) SP.text = t.value; spellRun(); drawSpell(); },
     spellSave() { const t = $('#spellText'); download((SP.name ? SP.name.replace(/\.[^.]+$/, '') : 'document') + '-checked.txt', t ? t.value : SP.text, 'text/plain'); },

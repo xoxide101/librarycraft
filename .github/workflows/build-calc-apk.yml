@@ -8,6 +8,7 @@ on:
       - 'js/calc.js'
       - 'js/studio.js'
       - 'js/graph.js'
+      - 'js/convert.js'
       - 'css/lc.css'
       - '.github/workflows/build-calc-apk.yml'
   workflow_dispatch:
@@ -25,7 +26,7 @@ jobs:
         run: |
           mkdir -p android-calc/app/src/main/assets/www
           cp css/lc.css android-calc/app/src/main/assets/www/
-          cp js/math.js js/calc.js js/studio.js js/graph.js android-calc/app/src/main/assets/www/
+          cp js/math.js js/calc.js js/studio.js js/graph.js js/convert.js android-calc/app/src/main/assets/www/
           if [ -f icons/icon-192.png ]; then
             mkdir -p android-calc/app/src/main/res/mipmap-xxxhdpi
             cp icons/icon-192.png android-calc/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
@@ -57,8 +58,13 @@ jobs:
           name: LibraryCraft-Math-Calculator-APK
           path: LibraryCraft-Math-Calculator.apk
 
-      - name: Attach APK to v0.3.0 release
+      - name: Publish APK to v0.4.0 release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          if gh release view v0.4.0 >/dev/null 2>&1; then
+            gh release upload v0.4.0 LibraryCraft-Math-Calculator.apk --clobber
+          else
+            gh release create v0.4.0 LibraryCraft-Math-Calculator.apk --title "LibraryCraft v0.4.0 — Fullscreen Fabric Android Calculator & Converter" --notes "Fullscreen edge-to-edge portrait & landscape Android APK with Fabric light/dark themes, haptic feedback, auto-landscape scientific keypad, Android Back navigation, tap-to-copy, persistent history, one-tap update check, and built-in touch Number & Unit Converter."
+          fi
           gh release upload v0.3.0 LibraryCraft-Math-Calculator.apk --clobber || true

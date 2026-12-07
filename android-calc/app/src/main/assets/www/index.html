@@ -1,49 +1,345 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="auto">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#f2b705">
-<title>LibraryCraft Math &amp; Algebra</title>
+<meta name="theme-color" content="#0078d4">
+<title>LibraryCraft Math</title>
 <link rel="stylesheet" href="lc.css">
 <style>
-  html,body{height:100%;overflow:auto;display:block}
-  #appHeader{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;padding:10px 12px;background:linear-gradient(180deg,var(--amber2),var(--amber));color:var(--ink-on-amber);box-shadow:0 2px 6px #0002}
-  :root[data-theme=dark] #appHeader{background:linear-gradient(180deg,#b88a00,#8f6a00);color:#fff7d6}
-  @media (prefers-color-scheme:dark){:root[data-theme=auto] #appHeader{background:linear-gradient(180deg,#b88a00,#8f6a00);color:#fff7d6}}
-  #appHeader .mark{font-size:.82rem;padding:5px 8px 4px}
-  #appHeader .title{font-weight:700;font-size:.95rem;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #navBar{display:flex;gap:5px;padding:8px 10px;background:var(--ribbon);border-bottom:1px solid var(--line2);overflow-x:auto;scrollbar-width:none}
-  #navBar::-webkit-scrollbar{display:none}
-  #navBar button{border:1px solid var(--line2);border-radius:999px;padding:6px 12px;background:var(--panel);color:var(--fg);font-weight:600;font-size:.84rem;white-space:nowrap}
-  #navBar button.on{background:var(--amber);border-color:var(--amber-d);color:#2a2000}
-  #appRoot{padding:10px 10px 32px;max-width:860px;margin:0 auto}
-  .math-page .head{display:none}
-  .math-page .seg-inline{display:none}
-  .calc-layout{grid-template-columns:1fr!important}
-  .calc-device{max-width:460px;margin:0 auto;width:100%}
-  #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#2a2000;color:#fff7d6;padding:8px 16px;border-radius:999px;font-weight:600;z-index:99;box-shadow:0 4px 14px #0005}
+  /* Fullscreen Fabric Theme (Light + Auto/Dark OLED) */
+  :root, :root[data-theme="light"] {
+    --fab-bg: #f3f2f1;
+    --fab-surf: #ffffff;
+    --fab-sub: #faf9f8;
+    --fab-key: #ffffff;
+    --fab-key-fn: #edebe9;
+    --fab-line: #e1dfdd;
+    --fab-ink: #201f1e;
+    --fab-muted: #605e5c;
+    --fab-blue: #0078d4;
+    --fab-blue-d: #106ebe;
+    --fab-blue-tint: #eff6fc;
+    --fab-warn: #d13438;
+    --fab-warn-tint: #fde7e9;
+    /* Map lc.css tokens to Fabric colors */
+    --bg: var(--fab-bg);
+    --panel: var(--fab-surf);
+    --ribbon: var(--fab-sub);
+    --fg: var(--fab-ink);
+    --muted: var(--fab-muted);
+    --line: var(--fab-line);
+    --line2: #d2d0ce;
+    --amber: var(--fab-blue);
+    --amber2: #2b88d8;
+    --amber-d: var(--fab-blue-d);
+    --ink-on-amber: #ffffff;
+  }
+  :root[data-theme="dark"] {
+    --fab-bg: #0f0f0f;
+    --fab-surf: #1b1a19;
+    --fab-sub: #252423;
+    --fab-key: #252423;
+    --fab-key-fn: #323130;
+    --fab-line: #3b3a39;
+    --fab-ink: #f3f2f1;
+    --fab-muted: #a19f9d;
+    --fab-blue: #2899f5;
+    --fab-blue-d: #3aa0f3;
+    --fab-blue-tint: #13283d;
+    --fab-warn: #f1707b;
+    --fab-warn-tint: #442726;
+    --bg: var(--fab-bg);
+    --panel: var(--fab-surf);
+    --ribbon: var(--fab-sub);
+    --fg: var(--fab-ink);
+    --muted: var(--fab-muted);
+    --line: var(--fab-line);
+    --line2: #484644;
+    --amber: var(--fab-blue);
+    --amber2: #3aa0f3;
+    --amber-d: #0078d4;
+    --ink-on-amber: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root[data-theme="auto"] {
+      --fab-bg: #0f0f0f;
+      --fab-surf: #1b1a19;
+      --fab-sub: #252423;
+      --fab-key: #252423;
+      --fab-key-fn: #323130;
+      --fab-line: #3b3a39;
+      --fab-ink: #f3f2f1;
+      --fab-muted: #a19f9d;
+      --fab-blue: #2899f5;
+      --fab-blue-d: #3aa0f3;
+      --fab-blue-tint: #13283d;
+      --fab-warn: #f1707b;
+      --fab-warn-tint: #442726;
+      --bg: var(--fab-bg);
+      --panel: var(--fab-surf);
+      --ribbon: var(--fab-sub);
+      --fg: var(--fab-ink);
+      --muted: var(--fab-muted);
+      --line: var(--fab-line);
+      --line2: #484644;
+      --amber: var(--fab-blue);
+      --amber2: #3aa0f3;
+      --amber-d: #0078d4;
+      --ink-on-amber: #ffffff;
+    }
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh;
+    overflow: hidden; background: var(--fab-bg); color: var(--fab-ink);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    user-select: none;
+  }
+
+  /* Fullscreen shell: portrait = content + compact bottom Fabric dock */
+  #shell {
+    display: flex; flex-direction: column; width: 100%; height: 100%;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  #appRoot {
+    flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+    padding: 6px 8px 8px;
+    display: flex; flex-direction: column;
+  }
+
+  /* Compact Fabric Mode Dock */
+  #modeDock {
+    display: flex; align-items: center; justify-content: space-around; gap: 4px;
+    padding: 5px 6px;
+    background: var(--fab-surf);
+    border-top: 1px solid var(--fab-line);
+    flex-shrink: 0; z-index: 30;
+  }
+  .md-btn {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    border: 1px solid transparent; border-radius: 10px;
+    padding: 6px 4px; background: transparent; color: var(--fab-muted);
+    font-size: .7rem; font-weight: 600; cursor: pointer; min-width: 0;
+    transition: background .12s, color .12s, border-color .12s;
+  }
+  .md-btn .ico { font-size: 1.08rem; line-height: 1; }
+  .md-btn .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .md-btn.on {
+    background: var(--fab-blue-tint);
+    color: var(--fab-blue);
+    border-color: color-mix(in srgb, var(--fab-blue) 35%, transparent);
+  }
+  .md-btn.more { flex: 0 0 42px; }
+
+  /* Landscape ("flip mode"): dock moves to slim left vertical rail! */
+  @media (orientation: landscape) and (max-height: 560px) {
+    #shell { flex-direction: row-reverse; }
+    #modeDock {
+      flex-direction: column; justify-content: flex-start;
+      width: 64px; height: 100%; padding: 6px 4px;
+      border-top: none; border-right: 1px solid var(--fab-line);
+    }
+    .md-btn { flex: 0 0 auto; width: 100%; padding: 7px 2px; font-size: .64rem; }
+    .md-btn.more { margin-top: auto; flex: 0 0 auto; }
+    #appRoot { padding: 4px 8px; }
+  }
+
+  /* Full-height Calculator styling in APK */
+  .math-page { display: flex; flex-direction: column; flex: 1; min-height: 100%; }
+  .math-page .head, .math-page .seg-inline { display: none !important; }
+  .calc-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 6px; }
+  .calc-modes { display: flex; gap: 4px; justify-content: center; flex-shrink: 0; }
+  .cm-btn {
+    border: 1px solid var(--fab-line); border-radius: 8px;
+    background: var(--fab-surf); color: var(--fab-muted);
+    padding: 5px 10px; font-size: .78rem; font-weight: 600;
+  }
+  .cm-btn.on { background: var(--fab-blue); border-color: var(--fab-blue); color: #fff; }
+  .calc-layout { display: flex !important; flex-direction: column; flex: 1; min-height: 0; }
+  .calc-device {
+    display: flex; flex-direction: column; flex: 1; width: 100%; max-width: 100%;
+    margin: 0; border-radius: 14px; padding: 8px;
+    background: var(--fab-surf); border: 1px solid var(--fab-line);
+    box-shadow: none;
+  }
+  .calc-screen {
+    background: var(--fab-sub); border: 1px solid var(--fab-line); border-radius: 12px;
+    padding: 10px 12px; margin-bottom: 6px;
+  }
+  .calc-expr { font-size: clamp(1.45rem, 6vw, 2.2rem); color: var(--fab-ink); background: transparent; }
+  .calc-prev { font-size: clamp(1rem, 4vw, 1.35rem); color: var(--fab-blue); font-weight: 600; }
+  .calc-pad { flex: 1; display: grid; gap: 6px; }
+  .calc-key {
+    min-height: 46px; border-radius: 10px;
+    background: var(--fab-key); color: var(--fab-ink); border: 1px solid var(--fab-line);
+    font-weight: 600;
+  }
+  .calc-key.fn, .calc-key.op { background: var(--fab-key-fn); color: var(--fab-ink); }
+  .calc-key.eq { background: var(--fab-blue); border-color: var(--fab-blue); color: #fff; }
+  .calc-key.ac { background: var(--fab-warn-tint); color: var(--fab-warn); border-color: transparent; }
+  .cs-pill.on { background: var(--fab-blue-tint); color: var(--fab-blue); border-color: var(--fab-blue); }
+
+  @media (orientation: landscape) and (max-height: 560px) {
+    .calc-modes { margin-bottom: 0; }
+    .calc-device { padding: 6px; }
+    .calc-screen { padding: 4px 10px; margin-bottom: 4px; display: flex; align-items: baseline; gap: 10px; }
+    .calc-expr { font-size: 1.35rem; flex: 1; }
+    .calc-prev { font-size: 1.05rem; white-space: nowrap; }
+    .calc-key { min-height: 34px; padding: 4px 2px; font-size: .86rem; }
+    .calc-pad { gap: 4px; }
+  }
+
+  /* Android Number & Unit Converter styles */
+  .conv-root { display: flex; flex-direction: column; flex: 1; gap: 6px; min-height: 0; }
+  .conv-cats { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; flex-shrink: 0; }
+  .conv-cats::-webkit-scrollbar { display: none; }
+  .conv-cat {
+    border: 1px solid var(--fab-line); border-radius: 999px;
+    padding: 5px 11px; background: var(--fab-surf); color: var(--fab-muted);
+    font-size: .78rem; font-weight: 600; white-space: nowrap; cursor: pointer;
+  }
+  .conv-cat.on { background: var(--fab-blue); border-color: var(--fab-blue); color: #fff; }
+
+  .conv-body { display: flex; flex-direction: column; flex: 1; gap: 6px; min-height: 0; }
+  .conv-panel { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
+  .conv-display { background: var(--fab-surf); border: 1px solid var(--fab-line); border-radius: 12px; padding: 8px 12px; }
+  .conv-in {
+    width: 100%; border: none; outline: none; background: transparent;
+    color: var(--fab-ink); font-size: 1.55rem; font-weight: 700; text-align: right;
+    font-family: ui-monospace, Consolas, monospace;
+  }
+  .conv-sel-row { display: flex; gap: 6px; align-items: center; }
+  .conv-select {
+    flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px;
+    border: 1px solid var(--fab-line); background: var(--fab-surf); color: var(--fab-ink);
+    font-size: .88rem; font-weight: 600;
+  }
+  .conv-swap {
+    width: 40px; height: 38px; border-radius: 10px;
+    border: 1px solid var(--fab-line); background: var(--fab-blue-tint); color: var(--fab-blue);
+    font-size: 1.1rem; font-weight: 700; cursor: pointer; flex-shrink: 0;
+  }
+  .conv-base-btn {
+    flex: 1; padding: 7px 6px; border-radius: 9px;
+    border: 1px solid var(--fab-line); background: var(--fab-surf); color: var(--fab-muted);
+    font-weight: 700; font-size: .82rem; cursor: pointer;
+  }
+  .conv-base-btn.on { background: var(--fab-blue); border-color: var(--fab-blue); color: #fff; }
+
+  .conv-hero {
+    background: var(--fab-blue-tint); border: 1px solid color-mix(in srgb, var(--fab-blue) 35%, transparent);
+    border-radius: 12px; padding: 10px 12px; cursor: pointer;
+  }
+  .conv-hero-val { font-size: 1.45rem; font-weight: 800; color: var(--fab-blue); word-break: break-all; }
+  .conv-hero-sub { font-size: .78rem; color: var(--fab-muted); margin-top: 2px; }
+
+  .conv-all {
+    flex: 1; min-height: 70px; overflow-y: auto;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px;
+    align-content: start;
+  }
+  .conv-row {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+    padding: 7px 10px; border-radius: 10px; text-align: left;
+    border: 1px solid var(--fab-line); background: var(--fab-surf); color: var(--fab-ink); cursor: pointer;
+  }
+  .conv-row.hi { border-color: var(--fab-blue); background: var(--fab-blue-tint); }
+  .conv-rlbl { font-size: .72rem; color: var(--fab-muted); }
+  .conv-rval { font-size: .92rem; font-weight: 700; font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+
+  .conv-pad-wrap { flex-shrink: 0; display: flex; flex-direction: column; gap: 5px; }
+  .conv-hex-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .conv-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .conv-key {
+    min-height: 44px; border-radius: 10px;
+    border: 1px solid var(--fab-line); background: var(--fab-key); color: var(--fab-ink);
+    font-size: 1.05rem; font-weight: 700; cursor: pointer;
+  }
+  .conv-key.fn { background: var(--fab-key-fn); font-size: .9rem; }
+  .conv-key.warn { background: var(--fab-warn-tint); color: var(--fab-warn); border-color: transparent; }
+  .conv-key.eq { background: var(--fab-blue); color: #fff; border-color: var(--fab-blue); font-size: .88rem; }
+  .conv-key:disabled { opacity: .32; }
+
+  .conv-const-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 7px; overflow-y: auto; padding-bottom: 10px; }
+  .conv-card { background: var(--fab-surf); border: 1px solid var(--fab-line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+  .conv-card-top { display: flex; align-items: baseline; gap: 6px; }
+  .conv-sym { font-size: 1.15rem; font-weight: 800; color: var(--fab-blue); }
+  .conv-cname { font-size: .82rem; font-weight: 600; }
+  .conv-cval { font-family: ui-monospace, Consolas, monospace; font-size: .85rem; word-break: break-all; }
+  .conv-cdesc { font-size: .72rem; color: var(--fab-muted); }
+  .conv-cacts { display: flex; gap: 5px; margin-top: 4px; }
+  .conv-mini { flex: 1; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--fab-line); background: var(--fab-sub); color: var(--fab-ink); font-size: .75rem; font-weight: 600; cursor: pointer; }
+  .conv-mini.primary { background: var(--fab-blue); border-color: var(--fab-blue); color: #fff; }
+
+  @media (orientation: landscape) and (max-height: 560px) {
+    .conv-body { flex-direction: row; }
+    .conv-panel { flex: 1.25; }
+    .conv-pad-wrap { flex: 0.9; justify-content: flex-end; }
+    .conv-key { min-height: 36px; font-size: .95rem; }
+  }
+
+  /* More Utility Sheet */
+  #moreBackdrop {
+    position: fixed; inset: 0; background: #0006; z-index: 60;
+    display: flex; align-items: flex-end; justify-content: center; padding: 12px;
+  }
+  #moreBackdrop[hidden] { display: none; }
+  #moreSheet {
+    width: 100%; max-width: 380px; background: var(--fab-surf);
+    border: 1px solid var(--fab-line); border-radius: 16px;
+    padding: 10px; box-shadow: 0 12px 32px #0005;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .ms-title { font-size: .78rem; font-weight: 700; color: var(--fab-muted); padding: 2px 6px; text-transform: uppercase; letter-spacing: .04em; }
+  .ms-item {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    padding: 10px 12px; border-radius: 10px; border: 1px solid var(--fab-line);
+    background: var(--fab-sub); color: var(--fab-ink); font-size: .9rem; font-weight: 600;
+    text-align: left; cursor: pointer;
+  }
+  .ms-item:active { background: var(--fab-blue-tint); }
+  .ms-ver { margin-left: auto; font-size: .74rem; color: var(--fab-muted); }
+
+  #toast {
+    position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%);
+    background: #201f1e; color: #ffffff; padding: 8px 16px; border-radius: 999px;
+    font-weight: 600; font-size: .84rem; z-index: 99; box-shadow: 0 4px 16px #0006;
+    white-space: nowrap;
+  }
 </style>
 </head>
-<body data-theme="auto">
-<header id="appHeader">
-  <span class="mark">LIBRARY<b>CRAFT</b></span>
-  <span class="title">Math &amp; Algebra</span>
-  <button id="themeBtn" type="button" class="icon" aria-label="Switch theme">◐</button>
-</header>
-<nav id="navBar" role="tablist" aria-label="Math tools"></nav>
-<main id="appRoot"></main>
+<body>
+<div id="shell">
+  <main id="appRoot"></main>
+  <nav id="modeDock" role="tablist" aria-label="App modes"></nav>
+</div>
+
+<div id="moreBackdrop" hidden>
+  <div id="moreSheet" role="dialog" aria-label="More tools"></div>
+</div>
 <div id="toast" hidden></div>
 
 <script src="math.js"></script>
 <script src="calc.js"></script>
 <script src="studio.js"></script>
 <script src="graph.js"></script>
+<script src="convert.js"></script>
 <script>
-(function(){
+(function () {
   'use strict';
   const LC = window.LC;
   const $ = s => document.querySelector(s);
+  const APP_VER = (window.LCAndroid && window.LCAndroid.getVersion) ? window.LCAndroid.getVersion() : '0.4.0';
+
+  function haptic() {
+    try {
+      if (window.LCAndroid && window.LCAndroid.haptic) window.LCAndroid.haptic();
+      else if (navigator.vibrate) navigator.vibrate(8);
+    } catch (e) {}
+  }
+
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
     if (attrs) for (const k in attrs) {
@@ -57,45 +353,214 @@
     kids.flat().forEach(c => { if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c))); });
     return e;
   }
+
   let tt = 0;
   function toast(msg) {
     const t = $('#toast'); t.textContent = msg; t.hidden = false;
-    clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 1800);
+    clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 1900);
   }
+
   async function copyText(text, msg) {
-    try { await navigator.clipboard.writeText(text); }
-    catch (e) { const ta = h('textarea', { style: 'position:fixed;left:-999px' }); ta.value = text; document.body.append(ta); ta.select(); try { document.execCommand('copy'); } catch (er) {} ta.remove(); }
+    const s = String(text || '');
+    if (window.LCAndroid && window.LCAndroid.copy) {
+      window.LCAndroid.copy(s);
+    } else {
+      try { await navigator.clipboard.writeText(s); }
+      catch (e) {
+        const ta = h('textarea', { style: 'position:fixed;left:-999px' });
+        ta.value = s; document.body.append(ta); ta.select();
+        try { document.execCommand('copy'); } catch (er) {}
+        ta.remove();
+      }
+    }
     toast(msg || 'Copied');
   }
-  let theme = localStorage.getItem('lc.apk.theme') || 'auto';
-  function applyTheme(t) { theme = t; localStorage.setItem('lc.apk.theme', t); document.documentElement.dataset.theme = t; document.body.dataset.theme = t; }
-  applyTheme(theme);
-  $('#themeBtn').onclick = () => applyTheme(theme === 'dark' ? 'light' : 'dark');
 
-  const MODES = [
-    ['calc', '🧮 Calculator'],
-    ['sharp', '📟 Sharp Calc'],
-    ['studio', '🧪 Studio'],
-    ['graph', '📈 Graph'],
-    ['algebra', '𝑥 Algebra'],
-    ['formulas', '📐 Formulas'],
-    ['help', '💡 Help']
+  // Theme (auto-follows Pixel system dark mode + manual override)
+  let theme = localStorage.getItem('lc.apk.theme') || 'auto';
+  const darkMQ = window.matchMedia('(prefers-color-scheme: dark)');
+  function isDarkNow() {
+    return theme === 'dark' || (theme === 'auto' && darkMQ.matches);
+  }
+  function applyTheme(t) {
+    theme = t;
+    localStorage.setItem('lc.apk.theme', t);
+    document.documentElement.dataset.theme = t;
+    document.body.dataset.theme = t;
+    try { if (window.LCAndroid && window.LCAndroid.setDarkTheme) window.LCAndroid.setDarkTheme(isDarkNow()); } catch (e) {}
+  }
+  applyTheme(theme);
+  darkMQ.addEventListener('change', () => { if (theme === 'auto') applyTheme('auto'); });
+
+  // Primary compact Fabric mode buttons
+  const DOCK_MODES = [
+    ['calc', '🧮', 'Calc'],
+    ['algebra', '𝑥', 'Algebra'],
+    ['studio', '🧪', 'Studio'],
+    ['graph', '📈', 'Graph'],
+    ['convert', '⇄', 'Convert']
   ];
+
   let cur = 'calc';
-  function openMode(m) {
+  const navStack = ['calc'];
+
+  // Auto-landscape Scientific mode on flip!
+  const landMQ = window.matchMedia('(orientation: landscape)');
+  function syncOrientationCalcMode() {
+    if (cur !== 'calc') return;
+    const target = landMQ.matches ? 'sci' : 'std';
+    if (LC.calc.state.mode === 'std' || LC.calc.state.mode === 'sci') {
+      if (LC.calc.state.mode !== target) {
+        LC.calc.state.mode = target;
+        renderCurrent();
+      }
+    }
+  }
+  landMQ.addEventListener('change', syncOrientationCalcMode);
+  // Initial default: Standard in portrait, Scientific in landscape
+  LC.calc.state.mode = landMQ.matches ? 'sci' : 'std';
+
+  function sendToCalc(val) {
+    LC.calc.state.expr = String(val || '');
+    openMode('calc');
+    toast('Sent to Calculator');
+  }
+
+  function renderCurrent() {
+    const root = $('#appRoot');
+    const ctx = { h, toast, copyText, openMathMode: openMode, sendToCalc };
+    if (cur === 'convert') {
+      LC.convert.render(root, ctx);
+    } else {
+      LC.math.render(root, ctx);
+    }
+  }
+
+  function openMode(m, opts) {
+    opts = opts || {};
+    if (!opts.fromBack && m !== cur) {
+      navStack.push(m);
+      if (navStack.length > 20) navStack.shift();
+    }
     cur = m;
     if (m === 'sharp') { LC.calc.state.mode = 'sharp'; LC.math.state.mode = 'calc'; }
-    else if (m === 'calc') { if (LC.calc.state.mode === 'sharp') LC.calc.state.mode = 'sci'; LC.math.state.mode = 'calc'; }
-    else { LC.math.state.mode = m; }
-    drawNav();
-    LC.math.render($('#appRoot'), { h, toast, copyText, openMathMode: openMode });
-    window.scrollTo(0, 0);
+    else if (m === 'calc') {
+      if (LC.calc.state.mode === 'sharp') LC.calc.state.mode = landMQ.matches ? 'sci' : 'std';
+      LC.math.state.mode = 'calc';
+    } else if (m !== 'convert') {
+      LC.math.state.mode = m;
+    }
+    drawDock();
+    renderCurrent();
+    $('#appRoot').scrollTop = 0;
   }
-  function drawNav() {
-    const nb = $('#navBar'); nb.replaceChildren();
-    MODES.forEach(([k, lbl]) => nb.append(h('button', { type: 'button', class: cur === k ? 'on' : '', text: lbl, onclick: () => openMode(k) })));
+
+  async function checkForUpdate() {
+    toast('Checking GitHub Releases…');
+    try {
+      const res = await fetch('https://api.github.com/repos/xoxide101/librarycraft/releases', { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const list = await res.json();
+      const latest = Array.isArray(list) && list[0];
+      const tag = latest ? String(latest.tag_name || '').replace(/^v/i, '') : '';
+      const apkAsset = latest && Array.isArray(latest.assets)
+        ? latest.assets.find(a => /LibraryCraft-Math-Calculator\.apk$/i.test(a.name))
+        : null;
+      const dlUrl = (apkAsset && apkAsset.browser_download_url) || 'https://github.com/xoxide101/librarycraft/releases';
+      if (tag && tag !== APP_VER && tag > APP_VER) {
+        toast('New version v' + tag + ' available — opening download…');
+        if (window.LCAndroid && window.LCAndroid.openUrl) window.LCAndroid.openUrl(dlUrl);
+        else window.open(dlUrl, '_blank');
+      } else {
+        toast('Up to date (v' + APP_VER + ')');
+      }
+    } catch (e) {
+      toast('Offline or unable to check updates');
+    }
   }
-  openMode('calc');
+
+  function openMore() {
+    haptic();
+    const sheet = $('#moreSheet');
+    sheet.replaceChildren(
+      h('div', { class: 'ms-title', text: 'More Tools & Settings' }),
+      h('button', { type: 'button', class: 'ms-item', onclick: () => { closeMore(); openMode('sharp'); } },
+        h('span', { text: '📟' }), h('span', { text: 'Sharp Procedural Calculator' })
+      ),
+      h('button', { type: 'button', class: 'ms-item', onclick: () => { closeMore(); openMode('formulas'); } },
+        h('span', { text: '📐' }), h('span', { text: 'Guided Formulas (38)' })
+      ),
+      h('button', { type: 'button', class: 'ms-item', onclick: () => { closeMore(); openMode('help'); } },
+        h('span', { text: '💡' }), h('span', { text: 'Math Reference & Help' })
+      ),
+      h('button', {
+        type: 'button', class: 'ms-item',
+        onclick: () => {
+          haptic();
+          const next = theme === 'auto' ? 'dark' : (theme === 'dark' ? 'light' : 'auto');
+          applyTheme(next);
+          toast('Theme: ' + next.toUpperCase());
+          openMore();
+        }
+      },
+        h('span', { text: '◐' }),
+        h('span', { text: 'Fabric Theme' }),
+        h('span', { class: 'ms-ver', text: theme.toUpperCase() })
+      ),
+      h('button', { type: 'button', class: 'ms-item', onclick: () => { closeMore(); checkForUpdate(); } },
+        h('span', { text: '🔄' }),
+        h('span', { text: 'Check for Update' }),
+        h('span', { class: 'ms-ver', text: 'v' + APP_VER })
+      )
+    );
+    $('#moreBackdrop').hidden = false;
+  }
+
+  function closeMore() {
+    $('#moreBackdrop').hidden = true;
+  }
+  $('#moreBackdrop').addEventListener('click', e => {
+    if (e.target === $('#moreBackdrop')) closeMore();
+  });
+
+  function drawDock() {
+    const dock = $('#modeDock');
+    dock.replaceChildren();
+    DOCK_MODES.forEach(([k, ico, lbl]) => {
+      dock.append(h('button', {
+        type: 'button', role: 'tab', 'aria-selected': String(cur === k),
+        class: 'md-btn' + (cur === k ? ' on' : ''),
+        onclick: () => { haptic(); openMode(k); }
+      },
+        h('span', { class: 'ico', text: ico }),
+        h('span', { class: 'lbl', text: lbl })
+      ));
+    });
+    dock.append(h('button', {
+      type: 'button', class: 'md-btn more' + (['sharp', 'formulas', 'help'].includes(cur) ? ' on' : ''),
+      'aria-label': 'More tools and settings',
+      onclick: openMore
+    },
+      h('span', { class: 'ico', text: '⋯' }),
+      h('span', { class: 'lbl', text: 'More' })
+    ));
+  }
+
+  // Android Back-button handler
+  window.LCApk = {
+    onBack: function () {
+      if (!$('#moreBackdrop').hidden) { closeMore(); return true; }
+      if (navStack.length > 1) {
+        navStack.pop();
+        const prev = navStack[navStack.length - 1];
+        openMode(prev, { fromBack: true });
+        return true;
+      }
+      return false;
+    }
+  };
+
+  openMode('calc', { fromBack: true });
 })();
 </script>
 </body>
