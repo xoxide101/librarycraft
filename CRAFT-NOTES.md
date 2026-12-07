@@ -17,3 +17,8 @@ My files, Save to this computer) and the apps bar at the left.
 - Changes need a role: adding words and layers, checking against sources, filling missing definitions (api/auth.php: admin, editor, viewer).
 - Other apps use it in two ways: load its js from ../librarycraft/js/ (same server, like EmailCraft loading ContactsCraft), or call api/api.php over HTTP (agents, other servers).
 - Later (user's decision): move its roles to Craft roles in AccountCraft (one login). Standalone with its own accounts for now.
+
+## Updates (2026-12-06)
+- Reorganized the top ribbon into 8 library sections: **Home, Language, Math, Science, Computers, Reference, View, Data** (with Fabric-style polish and icon alignment).
+- Added standalone zero-dependency modules under `js/`: `math.js`, `calc.js`, `studio.js`, `graph.js`, `notebook.js`, `lean.js`, `science.js`, `world.js`, `handbook.js`, `devref.js`, `basic.js`, `desk.js`, `tools.js` (plus `api/lean.php`, `api/api.php?action=searchdef`, and `data/pi100k.js`).
+- Mirrored all script and stylesheet tags into `index.orig.html` so `artcraft-wrap.py` preserves them on future deploys.

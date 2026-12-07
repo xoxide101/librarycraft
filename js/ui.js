@@ -622,7 +622,15 @@
   }
 
   // ---------------------------------------------------------------- other pages
-  function setTab(t) { S.set.tab = t; saveSet(); buildRibbon(); }
+  const TAB_ALIAS = {
+    dictionary: 'language', thesaurus: 'language', browse: 'language', find: 'language',
+    fill: 'language', spell: 'language', speech: 'language', convert: 'language',
+    lists: 'language', tools: 'language', study: 'language',
+    basic: 'computers'
+  };
+  function normTab(t) { return TAB_ALIAS[t] || t || 'home'; }
+  S.set.tab = normTab(S.set.tab);
+  function setTab(t) { S.set.tab = normTab(t); saveSet(); buildRibbon(); }
   function showStart(push) {
     S.view = 'start'; S.word = null; S.entry = null;
     const wot = wordOfDay();
@@ -1100,9 +1108,39 @@
       res.replaceChildren(...[best, ...defs, chipsFor('Synonyms', r.syn, 'uSyn'), chipsFor('Antonyms', r.ant, 'uAnt'),
         h('p', { class: 'note', text: 'Online text comes from Wiktionary (CC BY-SA) and Datamuse. Check it before you save; the source is added to the note.' })].filter(Boolean));
     };
-    return h('section', { class: 'uform' }, h('h2', { text: 'Search online' }),
-      h('p', { class: 'note', text: 'Look this word up in free online dictionaries (Free Dictionary, Wiktionary, Datamuse) and pick what to keep. Nothing is saved until you press Save. Needs an internet connection.' }),
-      h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Search online', onclick: go })), res);
+    const aiDraft = async () => {
+      let ai = null;
+      try { ai = JSON.parse(localStorage.getItem('lc.ai') || 'null'); } catch (e) {}
+      if (!ai || !ai.url || !ai.model) { toast('Set an AI endpoint in Language -> Translate (AI section) first'); return; }
+      res.replaceChildren(h('p', { class: 'note', text: 'Drafting definition with AI…' }));
+      try {
+        const resp = await fetch(ai.url, {
+          method: 'POST',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, ai.key ? { Authorization: 'Bearer ' + ai.key } : {}),
+          body: JSON.stringify({
+            model: ai.model,
+            messages: [
+              { role: 'system', content: 'Return ONLY a JSON object with keys: pos (noun/verb/adjective/adverb/phrase), def (concise dictionary definition), syn (array of up to 5 synonyms), ex (short example sentence).' },
+              { role: 'user', content: 'Define the English word or term: ' + w }
+            ]
+          })
+        });
+        const data = await resp.json();
+        const raw = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
+        const jm = raw.match(/\{[\s\S]*\}/);
+        const obj = jm ? JSON.parse(jm[0]) : { pos: '', def: raw.trim(), syn: [], ex: '' };
+        setVal('uPos', obj.pos || ''); setVal('uDef', obj.def || '');
+        if (Array.isArray(obj.syn) && obj.syn.length) setVal('uSyn', obj.syn.join(', '));
+        if (obj.ex) setVal('uEx', obj.ex);
+        setVal('uNote', 'Drafted with AI (' + ai.model + ')');
+        res.replaceChildren(h('p', { class: 'note', text: '✔ AI draft filled into the form below. Review it and click Save.' }));
+      } catch (err) {
+        res.replaceChildren(h('p', { class: 'empty', text: 'AI draft failed: ' + err.message }));
+      }
+    };
+    return h('section', { class: 'uform' }, h('h2', { text: 'Search online or AI draft' }),
+      h('p', { class: 'note', text: 'Look this word up in free online dictionaries (Free Dictionary, Wiktionary, Datamuse) or draft with your configured AI. Nothing is saved until you press Save.' }),
+      h('div', { class: 'count' }, h('button', { class: 'btn', type: 'button', text: 'Search online', onclick: go }), ' ', h('button', { class: 'btn', type: 'button', text: '🤖 AI Draft', onclick: aiDraft })), res);
   }
   // ---------------------------------------------------------------- mined matches (build/mine_stubs.js writes data/mined.js)
   let MINED = null;
@@ -1115,8 +1153,15 @@
       document.head.append(sc);
     });
   }
-  const MINED_KINDS = [['all', 'All'], ['alt', 'Another spelling'], ['form', 'Base form'], ['closed', 'Same letters, no hyphen']];
+  const MINED_KINDS = [['all', 'All'], ['high', 'High confidence ★'], ['alt', 'Another spelling'], ['form', 'Base form'], ['closed', 'Same letters, no hyphen']];
   const MINED_TEXT = { alt: t => 'Alternative form of ' + t + '.', form: t => 'Form of ' + t + '.', closed: t => 'Alternative form of ' + t + '.' };
+  function isHighConf(w, t, k) {
+    if (k === 'alt') return true;
+    if (k === 'form' && t.length >= 4) {
+      if (w === t + 's' || w === t + 'es' || w === t + 'ed' || w === t + 'ing' || w === t + 'ly' || w === t.replace(/y$/, 'ies')) return true;
+    }
+    return false;
+  }
   function acceptMined(w, target, kind) {
     S.user[w] = { pos: '', def: MINED_TEXT[kind](target), syn: [], ant: [], ex: '', note: 'Linked to ' + target + ' (mined match)', t: Date.now() };
   }
@@ -1126,7 +1171,8 @@
     for (const w in items) {
       if (S.user[w]) continue;
       const it = items[w];
-      if (F.mk !== 'all' && it[1] !== F.mk) continue;
+      if (F.mk === 'high') { if (!isHighConf(w, it[0], it[1])) continue; }
+      else if (F.mk !== 'all' && it[1] !== F.mk) continue;
       out.push([w, it[0], it[1]]);
     }
     return out;
@@ -1140,10 +1186,12 @@
     if (F.mode === 'queue') LETTERS.forEach(l => { lettersCounts[l] = fillList(F, ix, l).length; });
     const after = () => showFill();
     if (F.mode === 'queue') {
-      const list = fillList(F, ix, F.l);
+      const rawList = fillList(F, ix, F.l);
+      const list = F.plainOnly ? rawList.filter(w => /^[a-z]+$/.test(w)) : rawList;
       F.i = Math.min(Math.max(0, F.i), Math.max(0, list.length - 1));
+      const plainChk = h('input', { type: 'checkbox', checked: !!F.plainOnly, onchange: () => { F.plainOnly = plainChk.checked; F.i = 0; showFill(); } });
       page.append(h('p', { class: 'note', text: 'Work through words that still need details. Select text anywhere on this page (for example in a definition you found elsewhere) and use the \u201cUse selected text\u201d buttons to drop it into the form. Saved words leave the queue.' }));
-      page.append(h('div', { class: 'count' }, list.length.toLocaleString() + ' words left under ' + F.l + ' \u00b7 ' + FILL_NEED.find(n => n[0] === F.need)[1].toLowerCase() + ' \u00b7 ' + nMine.toLocaleString() + ' of your records so far'));
+      page.append(h('div', { class: 'count' }, list.length.toLocaleString() + ' words left under ' + F.l + ' \u00b7 ' + FILL_NEED.find(n => n[0] === F.need)[1].toLowerCase() + ' \u00b7 ' + nMine.toLocaleString() + ' of your records so far  ', h('label', { class: 'chk', style: 'margin-left:8px' }, plainChk, ' Plain words only')));
       if (!list.length) page.append(h('p', { class: 'empty', text: 'Nothing left here. Pick another letter above.' }));
       const jump = h('input', { type: 'text', placeholder: 'Jump to a word in this queue', 'aria-label': 'Jump to a word', value: '' });
       page.append(h('form', { class: 'form', onsubmit: ev => {
@@ -1179,8 +1227,11 @@
         const uk = st.unmatchedKinds;
         page.append(h('p', { class: 'note', text: 'The library scanned ' + st.stubs.toLocaleString() + ' words that have no definition and looked for a likely match among words that do: another spelling, a base form, or the same letters without the hyphen. ' + st.matched.toLocaleString() + ' have one (' + st.alt.toLocaleString() + ' other spellings, ' + st.form.toLocaleString() + ' base forms, ' + st.closed.toLocaleString() + ' without the hyphen). Accept the ones that are right; they become your records.' }),
           h('p', { class: 'note', text: st.unmatched.toLocaleString() + ' have no match: ' + [['plain', 'plain words'], ['hyphenated', 'hyphenated'], ['apostrophe', 'with apostrophes'], ['phrase', 'phrases'], ['digits', 'with digits'], ['other', 'other']].map(([k, l]) => uk[k].toLocaleString() + ' ' + l).join(', ') + '. Work through those in the Fill-in queue with Search online.' }));
+        const highAll = minedRows({ mk: 'high' });
         page.append(h('div', { class: 'count' }, rows.length.toLocaleString() + ' matches waiting overall \u00b7 ' + inL.length.toLocaleString() + ' under ' + F.l,
-          slice.length ? [' \u00b7 ', h('button', { class: 'btn', type: 'button', text: 'Accept all ' + slice.length + ' shown', onclick: () => { if (!confirm('Accept all ' + slice.length + ' matches shown? They become your records.')) return; slice.forEach(([w, t, k]) => acceptMined(w, t, k)); saveUser(); pushRecords(slice.map(r => r[0])); toast(slice.length + ' records added'); showFill(); } })] : null));
+          slice.length ? [' \u00b7 ', h('button', { class: 'btn', type: 'button', text: 'Accept all ' + slice.length + ' shown', onclick: () => { if (!confirm('Accept all ' + slice.length + ' matches shown? They become your records.')) return; slice.forEach(([w, t, k]) => acceptMined(w, t, k)); saveUser(); pushRecords(slice.map(r => r[0])); toast(slice.length + ' records added'); showFill(); } })] : null,
+          rows.length > slice.length ? [' \u00b7 ', h('button', { class: 'btn', type: 'button', text: 'Accept all ' + rows.length.toLocaleString() + ' (A–Z)', onclick: () => { if (!confirm('Accept all ' + rows.length.toLocaleString() + ' matching records across A–Z?')) return; rows.forEach(([w, t, k]) => acceptMined(w, t, k)); saveUser(); pushRecords(rows.map(r => r[0])); toast(rows.length.toLocaleString() + ' records added'); showFill(); } })] : null,
+          highAll.length ? [' \u00b7 ', h('button', { class: 'btn pri', type: 'button', text: '★ Accept ALL ' + highAll.length.toLocaleString() + ' high-confidence (A–Z)', onclick: () => { if (!confirm('Accept all ' + highAll.length.toLocaleString() + ' high-confidence matches across A–Z (safe alternate spellings & clean plurals/inflections)?')) return; highAll.forEach(([w, t, k]) => acceptMined(w, t, k)); saveUser(); pushRecords(highAll.map(r => r[0])); toast(highAll.length.toLocaleString() + ' high-confidence records added'); showFill(); } })] : null));
         const pager = () => pages > 1 ? h('div', { class: 'count' }, h('button', { class: 'chip', type: 'button', text: '\u25c0 Previous', disabled: F.mp === 0, onclick: () => { F.mp--; showFill(); } }), ' page ' + (F.mp + 1) + ' of ' + pages + ' ',
           h('button', { class: 'chip', type: 'button', text: 'Next \u25b6', disabled: F.mp >= pages - 1, onclick: () => { F.mp++; showFill(); } })) : null;
         page.append(...[pager(), slice.length ? h('table', { class: 'rtable' }, h('tbody', null, slice.map(([w, t, k]) => h('tr', null,
@@ -1880,50 +1931,95 @@
       ['Share', [{ act: 'copyEntry', icon: '📋', label: 'Copy entry', dis: noWord }, { act: 'copyDef', icon: '💬', label: 'Copy meaning', dis: noWord }, { act: 'print', icon: '🖨', label: 'Print', dis: noWord }, { act: 'export', icon: '⬇', label: 'Export ▾', dis: noWord, menu: true }]],
       ['Sources', SRC_ORDER.map(srcItem)]
     ],
-    dictionary: [
-      ['Show', [{ act: 'ety', icon: '🌱', label: 'Origins', tip: 'Word origins (etymology)', on: () => S.set.ety }, { act: 'ex', icon: '❝', label: 'Examples', on: () => S.set.ex }]],
-      ['Sections', [{ act: 'expandAll', icon: '⊞', label: 'Expand all' }, { act: 'collapseAll', icon: '⊟', label: 'Collapse all' }]],
-      ['Text', [{ act: 'fontDown', icon: 'A−', label: 'Smaller' }, { act: 'fontUp', icon: 'A+', label: 'Larger' }, { act: 'fontFace', icon: 'Aa', label: 'Serif / Sans', on: () => S.set.font === 'sans' }]],
-      ['Sources', SRC_ORDER.map(srcItem)]
+    language: [
+      ['Dictionary & Browse', [
+        { act: 'openBrowse', icon: 'AZ', label: 'Browse A–Z', tip: 'Browse words alphabetically by type and status', on: () => S.view === 'browse' },
+        { act: 'openFind', icon: 'c?t', label: 'Find words', tip: 'Pattern, wildcard, starts/ends/contains and anagram search', on: () => S.view === 'find' },
+        { act: 'toolView', arg: 'reverse', icon: '🔎', label: 'Reverse Dict', tip: 'Search inside definitions to find a word', on: () => S.view === 'tool-reverse' },
+        { act: 'toolView', arg: 'compare', icon: '⇄', label: 'Compare', tip: 'Compare 2–3 words side by side', on: () => S.view === 'tool-compare' },
+        { act: 'toolView', arg: 'rhymes', icon: '🎵', label: 'Rhymes', tip: 'Find rhyming words and count syllables', on: () => S.view === 'tool-rhymes' },
+        { act: 'openFill', icon: '✎', label: 'Fill in', tip: 'Fill in missing definitions and mined matches', on: () => S.view === 'fill' }
+      ]],
+      ['Writing & Speech', [
+        { act: 'openSpell', icon: '✔', label: 'Spell check', tip: 'Check a document for misspellings', on: () => S.view === 'spell' },
+        { act: 'toolView', arg: 'analyze', icon: '📊', label: 'Analyzer', tip: 'Readability grade level, vocabulary profile and overused words', on: () => S.view === 'tool-analyze' },
+        { act: 'openSpeech', icon: '🔊', label: 'Speech', tip: 'IPA, SAM, SSML and read aloud', on: () => S.view === 'speech' },
+        { act: 'openConvert', icon: '🌐', label: 'Translate', tip: 'Translate, adjust tone/style and export', on: () => S.view === 'convert' }
+      ]],
+      ['Study & Lists', [
+        { act: 'openLists', icon: '3K', label: 'Word lists', tip: 'Oxford 3000/5000, Longman 3000 and OPAL academic lists', on: () => S.view === 'lists' },
+        { act: 'studyView', arg: 'study', icon: '🃏', label: 'Flashcards', tip: 'Study your lists or Oxford/Longman/OPAL vocabulary', on: () => S.view === 'study-study' },
+        { act: 'studyView', arg: 'roots', icon: '🌿', label: 'Word Roots', tip: 'Explore Greek and Latin roots, prefixes and suffixes', on: () => S.view === 'study-roots' },
+        { act: 'deskView', arg: 'grammar', icon: '⚖', label: 'Grammar', tip: 'Confusable words and punctuation guide', on: () => S.view === 'desk-grammar' }
+      ]],
+      ['Entry View', [
+        { act: 'ety', icon: '🌱', label: 'Origins', tip: 'Word origins (etymology)', on: () => S.set.ety },
+        { act: 'ex', icon: '❝', label: 'Examples', on: () => S.set.ex },
+        { act: 'copySyn', icon: '📋', label: 'Copy synonyms', dis: noWord },
+        { act: 'fontFace', icon: 'Aa', label: 'Serif / Sans', on: () => S.set.font === 'sans' }
+      ]]
     ],
-    thesaurus: [
-      ['Part of speech', [['all', 'All', '∗'], ['n', 'Nouns', 'N'], ['v', 'Verbs', 'V'], ['a', 'Adjectives', 'Adj'], ['r', 'Adverbs', 'Adv']].map(([k, l, i]) => ({ act: 'posf', arg: k, icon: i, label: l, on: () => S.set.posf === k }))],
-      ['Layout', [{ act: 'layout', arg: 'meaning', icon: '☰', label: 'By meaning', on: () => !S.set.flat }, { act: 'layout', arg: 'flat', icon: '⋯', label: 'One list', on: () => S.set.flat }]],
-      ['Details', [{ act: 'gl', icon: '💡', label: 'Meanings', on: () => S.set.gl }, { act: 'copySyn', icon: '📋', label: 'Copy synonyms', dis: noWord }, { act: 'rightPane', icon: '▤', label: 'Pane', on: () => S.set.right }]],
-      ['Sources', [{ act: 'tsrc', arg: 't', dot: 't', label: 'WordNet', tip: 'Synonym sets with meanings', on: () => !!S.set.tsrc.t }, { act: 'tsrc', arg: 'r', dot: 'r', label: 'Roget', tip: 'Roget\u2019s 21st Century Thesaurus (private copy)', on: () => !!S.set.tsrc.r }, { act: 'tsrc', arg: 'm', dot: 'm', label: 'Moby', tip: 'Moby Thesaurus: about 2.5 million related words', on: () => !!S.set.tsrc.m }, { act: 'tsrc', arg: 'x', dot: 'x', label: 'Wiktionary', tip: 'Synonyms and antonyms from Wiktionary', on: () => !!S.set.tsrc.x }]]
+    math: [
+      ['Calculators', [
+        { act: 'mathMode', arg: 'calc', icon: '🧮', label: 'Calculator', tip: 'Android & Scientific touch calculator', on: () => S.view === 'math' && LC.math && LC.math.state.mode === 'calc' && (!LC.calc || LC.calc.state.mode !== 'sharp') },
+        { act: 'calcSharp', icon: '📟', label: 'Sharp Calc', tip: 'Sharp-style procedural & programmable formula calculator', on: () => S.view === 'math' && LC.math && LC.math.state.mode === 'calc' && LC.calc && LC.calc.state.mode === 'sharp' }
+      ]],
+      ['Formulas & Graphing', [
+        { act: 'mathMode', arg: 'studio', icon: '🧪', label: 'Formula Studio', tip: 'Create, visualize stacked fractions, test with sliders, and debug formulas', on: () => S.view === 'math' && LC.math && LC.math.state.mode === 'studio' },
+        { act: 'mathMode', arg: 'graph', icon: '📈', label: '2D Grapher', tip: 'Interactive multi-curve function plotter with roots & intersections', on: () => S.view === 'math' && LC.math && LC.math.state.mode === 'graph' },
+        { act: 'mathMode', arg: 'notebook', icon: '📑', label: 'Notebook', tip: 'Multi-page formula notebook and cross-page consistency inspector', on: () => S.view === 'math' && LC.math && LC.math.state.mode === 'notebook' },
+        { act: 'mathMode', arg: 'algebra', icon: '𝑥', label: 'Algebra', tip: 'Step-by-step linear, quadratic, factoring and systems solver', on: () => S.view === 'math' && LC.math && LC.math.state.mode === 'algebra' },
+        { act: 'mathMode', arg: 'formulas', icon: '📐', label: 'Formulas (38)', tip: 'Guided standard formula picker with step-by-step explanations', on: () => S.view === 'math' && LC.math && LC.math.state.mode === 'formulas' },
+        { act: 'mathMode', arg: 'help', icon: '💡', label: 'Math Help', tip: 'Ask plain-English math questions offline or with optional AI tutor', on: () => S.view === 'math' && LC.math && LC.math.state.mode === 'help' }
+      ]],
+      ['Proofs & Numbers', [
+        { act: 'mathMode', arg: 'lean', icon: '∀', label: 'Lean 4', tip: 'Lean 4 Proof Workbench, tactic cheat sheet and Formula-to-Lean exporter', on: () => S.view === 'math' && LC.math && LC.math.state.mode === 'lean' },
+        { act: 'sciView', arg: 'pi', icon: 'π', label: 'Validated π', tip: '100,000 Chudnovsky-validated digits of Pi with search and checkpoints', on: () => S.view === 'sci-pi' },
+        { act: 'sciView', arg: 'primes', icon: '🔢', label: 'Primes', tip: 'All 664,579 primes up to 10M, Twin/Mersenne primes and BigInt tester', on: () => S.view === 'sci-primes' }
+      ]]
+    ],
+    science: [
+      ['Chemistry & Physics', [
+        { act: 'sciView', arg: 'periodic', icon: '⚛', label: 'Periodic Table', tip: 'Complete 118-element interactive Periodic Table with click-for-details', on: () => S.view === 'sci-periodic' },
+        { act: 'sciView', arg: 'space', icon: '🪐', label: 'Solar System', tip: 'Solar System & Earth Almanac with weight-on-planet calculator', on: () => S.view === 'sci-space' },
+        { act: 'sciView', arg: 'world', icon: '🔬', label: 'Constants', tip: 'Exact scientific & mathematical constants, world clocks and atlas', on: () => S.view === 'sci-world' },
+        { act: 'deskView', arg: 'quick', icon: '📏', label: 'Weights & Units', tip: 'Weight/Mass, length, volume, temp, SI prefixes, Greek and symbols', on: () => S.view === 'desk-quick' },
+        { act: 'deskView', arg: 'music', icon: '🎵', label: 'Music & Sound', tip: 'Pitch/tone player (A4=440Hz), chord/scale formulas and BPM tempos', on: () => S.view === 'desk-music' }
+      ]],
+      ['Applied Formulas', [
+        { act: 'sciFormulas', arg: 'Physics', icon: '⚡', label: 'Physics & Elec', tip: 'Ohm’s law, parallel resistors, kinematics, energy, ideal gas, waves' },
+        { act: 'sciFormulas', arg: 'Statistics', icon: '📊', label: 'Statistics', tip: 'Mean, median, std dev, Z-score, combinations & permutations' },
+        { act: 'sciFormulas', arg: 'Lean / Ops', icon: '⚙', label: 'Lean / Ops', tip: 'Takt time, OEE, Little’s Law, Six Sigma DPMO, cycle time' }
+      ]]
+    ],
+    computers: [
+      ['BASIC Programming', [
+        { act: 'basicDialect', arg: 'ms', icon: '10', label: 'MS BASIC', tip: 'Classic numbered Microsoft BASIC (GW-BASIC / MBASIC)', on: () => S.view === 'basic' && LC.basic && LC.basic.state.dialect === 'ms' },
+        { act: 'basicDialect', arg: 'gfa', icon: '⚡', label: 'GFA-BASIC', tip: 'Structured GFA-BASIC (Atari / DOS / Windows)', on: () => S.view === 'basic' && LC.basic && LC.basic.state.dialect === 'gfa' },
+        { act: 'basicDialect', arg: 'vb', icon: '🪟', label: 'Visual Basic', tip: 'Event-driven Visual Basic with live Forms & buttons', on: () => S.view === 'basic' && LC.basic && LC.basic.state.dialect === 'vb' }
+      ]],
+      ['Developer & Logic', [
+        { act: 'calcProg', icon: '0x', label: 'Programmer', tip: 'DEC / HEX / OCT / BIN converter and bitwise operations', on: () => S.view === 'math' && LC.math && LC.math.state.mode === 'calc' && LC.calc && LC.calc.state.mode === 'prog' },
+        { act: 'sciView', arg: 'devref', icon: '🧰', label: 'Dev Ref', tip: 'Live Regex tester, Color/WCAG contrast, ASCII table, HTTP codes & ports', on: () => S.view === 'sci-devref' },
+        { act: 'mathMode', arg: 'lean', icon: '∀', label: 'Lean 4', tip: 'Lean 4 Proof Assistant & formal verification workbench', on: () => S.view === 'math' && LC.math && LC.math.state.mode === 'lean' },
+        { act: 'refCat', arg: 'tech', icon: '💻', label: 'Computing & AI', tip: 'Computing, programming and AI reference terms', on: () => S.view === 'ref' && S.ref.cat === 'tech' },
+        { act: 'appsInfo', icon: '📋', label: 'Craft Apps', tip: 'Open the Craft apps cheat sheet' }
+      ]]
     ],
     reference: [
-      ['Category', REF_CATS.map(([k, l]) => ({ act: 'refCat', arg: k, icon: { chat: '\ud83d\udcac', slang: '\ud83d\udde3', email: '\u2709', social: '\ud83d\udc65', gaming: '\ud83c\udfae', emoticon: ':-)', emoji: '\ud83d\ude00', tech: '\ud83d\udcbb', roget: 'R', urban: 'U' }[k], label: l.replace(' & texting', '').replace(' & work', '').replace(' media', '').replace('Computing & AI', 'Computing').replace(' concepts', '').replace(' slang', ''), tip: l, on: () => S.view === 'ref' && S.ref.cat === k }))],
-      ['Tools', [{ act: 'refExplain', icon: '\ud83d\udd0e', label: 'Explain text', tip: 'Paste a message to explain its shorthand and emoji' }, { act: 'refExport', icon: '\u2b07', label: 'Export CSV', tip: 'Save this category as a CSV file' }]],
-      ['Craft apps', [{ act: 'appsInfo', icon: '\ud83d\udccb', label: 'App cheat sheet', tip: 'Open the cheat sheet of apps: who makes what, what it clones and where it runs' }]]
-    ],
-    browse: [
-      ['Show', BROWSE_TYPES.map(([k, l], i) => ({ act: 'browseType', arg: k, icon: ['\u2211', 'Aa', 'a-b', '\u201c\u201d'][i], label: l.replace(' (hyphenated)', ''), on: () => S.view === 'browse' && S.browse.t === k }))],
-      ['Status', BROWSE_STATUS.map(([k, l], i) => ({ act: 'browseStatus', arg: k, icon: ['\u2211', '\u2714', '\u2248', '\u2205', '\u270e'][i] || '\u2022', label: l, on: () => S.view === 'browse' && S.browse.s === k }))]
-    ],
-    fill: [
-      ['Fill in', FILL_MODES.map(([k, l], i) => ({ act: 'fillMode', arg: k, icon: ['✎', '⛏', '➕', '☰', '★'][i], label: l, on: () => S.view === 'fill' && S.fill.mode === k }))],
-      ['My records', [{ act: 'exportUser', icon: '⬇', label: 'Export JSON' }, { act: 'exportUserSql', icon: '🗎', label: 'Export SQL' }, { act: 'importUser', icon: '⬆', label: 'Import' }]]
-    ],
-    spell: [
-      ['Document', [{ act: 'spellOpen', icon: '\ud83d\udcc2', label: 'Open file', tip: 'Open a document to check' }, { act: 'spellRun', icon: '\u2714', label: 'Check', tip: 'Check the text for misspellings' }, { act: 'spellSave', icon: '\u2b07', label: 'Save .txt', tip: 'Save the corrected text' }]],
-      ['Ignore', [{ act: 'spellCaps', icon: 'ABC', label: 'ALL CAPS', tip: 'Skip ALL-CAPS words', on: () => !!SP.opts.caps }, { act: 'spellCap', icon: 'Abc', label: 'Capitalised', tip: 'Skip Capitalised words (names)', on: () => !!SP.opts.cap }]]
-    ],
-    speech: [
-      ['Output', SPK_OUT.map(([k, l], i) => ({ act: 'speechOut', arg: k, icon: SPK_ICON[k], label: l, on: () => SPK.out === k }))],
-      ['Do', [{ act: 'speechBuild', icon: '\u2699', label: 'Build' }, { act: 'speechSay', icon: '\u25b6', label: 'Read aloud', tip: 'Read the text with its tone (your device voice)' }]]
-    ],
-    convert: [
-      ['Output', SPK_OUT.map(([k, l]) => ({ act: 'speechOut', arg: k, icon: SPK_ICON[k], label: l, on: () => SPK.out === k }))],
-      ['Do', [{ act: 'speechBuild', icon: '\u2699', label: 'Build' }, { act: 'speechSave', icon: '\u2b07', label: 'Save', tip: 'Save the result in the chosen format' }, { act: 'speechPdf', icon: 'PDF', label: 'Save as PDF', tip: 'Opens the print dialog' }]]
-    ],
-    find: [
-      ['Search type', [['pattern', 'Pattern', 'c?t'], ['starts', 'Starts with', 'ab…'], ['ends', 'Ends with', '…ing'], ['contains', 'Contains', '…x…'], ['anagram', 'Anagram', '⇄'], ['letters', 'From letters', '🔤']].map(([k, l, i]) => ({ act: 'findMode', arg: k, icon: i, label: l, on: () => S.view === 'find' && S.find.mode === k }))]
-    ],
-    lists: [
-      ['Built-in lists', ['ox3', 'ox5', 'lm', 'opw', 'ops'].map(k => ({ act: 'built', arg: k, icon: { ox3: '3K', ox5: '5K', lm: 'LM', opw: 'W', ops: 'S' }[k], label: LC.listNames[k].replace(' (extra words)', ''), on: () => S.view === 'lists' && builtKey === k }))],
-      ['Completeness', [{ act: 'browseStatus', arg: 'def', icon: '✔', label: 'Defined' }, { act: 'browseStatus', arg: 'syn', icon: '≈', label: 'Synonyms' }, { act: 'browseStatus', arg: 'none', icon: '∅', label: 'Words only', tip: 'Valid words that have no definition yet' }, { act: 'browseStatus', arg: 'mine', icon: '✎', label: 'My records' }]],
-      ['My lists', [{ act: 'newList', icon: '➕', label: 'New list' }, { act: 'importList', icon: '⬆', label: 'Import' }, { act: 'exportLists', icon: '⬇', label: 'Export all' }]]
+      ['Library Desk', [
+        { act: 'deskView', arg: 'handbook', icon: '🛠', label: 'Handbook', tip: 'Kitchen/baking, oven temps, paper sizes, workshop fractions, AWG & shoe sizes', on: () => S.view === 'desk-handbook' },
+        { act: 'deskView', arg: 'grammar', icon: '⚖', label: 'Grammar', tip: 'Confusable words and punctuation guide', on: () => S.view === 'desk-grammar' },
+        { act: 'deskView', arg: 'idioms', icon: '❝', label: 'Idioms & Quotes', tip: 'Idioms, proverbs and quotations', on: () => S.view === 'desk-idioms' },
+        { act: 'deskView', arg: 'fallacies', icon: '🧠', label: 'Fallacies', tip: 'Logical fallacies and cognitive biases guide', on: () => S.view === 'desk-fallacies' },
+        { act: 'deskView', arg: 'timeline', icon: '⏳', label: 'Timeline', tip: 'World history, science, math & computing timeline', on: () => S.view === 'desk-timeline' },
+        { act: 'deskView', arg: 'quick', icon: '📏', label: 'Quick Ref', tip: 'Unit converter, Roman numerals, symbols, Greek and NATO', on: () => S.view === 'desk-quick' },
+        { act: 'sciView', arg: 'world', icon: '🌍', label: 'World & Time', tip: 'Countries, capitals, currencies, dialing codes & live world clocks', on: () => S.view === 'sci-world' },
+        { act: 'deskView', arg: 'music', icon: '🎵', label: 'Music', tip: 'Pitch player, note frequencies, chords, scales & tempos', on: () => S.view === 'desk-music' },
+        { act: 'deskView', arg: 'notes', icon: '📓', label: 'Notes Shelf', tip: 'Your personal reference notes and clippings', on: () => S.view === 'desk-notes' }
+      ]],
+      ['Modern Usage & Guides', REF_CATS.filter(([k]) => k !== 'tech').map(([k, l]) => ({ act: 'refCat', arg: k, icon: { chat: '\ud83d\udcac', slang: '\ud83d\udde3', email: '\u2709', social: '\ud83d\udc65', gaming: '\ud83c\udfae', emoticon: ':-)', emoji: '\ud83d\ude00', roget: 'R', urban: 'U' }[k], label: l.replace(' & texting', '').replace(' & work', '').replace(' media', '').replace(' concepts', '').replace(' slang', ''), tip: l, on: () => S.view === 'ref' && S.ref.cat === k }))],
+      ['Tools', [{ act: 'refExplain', icon: '\ud83d\udd0e', label: 'Explain text', tip: 'Paste a message to explain its shorthand and emoji' }, { act: 'refExport', icon: '\u2b07', label: 'Export CSV', tip: 'Save this category as a CSV file' }]]
     ],
     view: [
       ['Theme', [['auto', 'Auto', '◐'], ['light', 'Light', '☀'], ['dark', 'Dark', '☾']].map(([k, l, i]) => ({ act: 'theme', arg: k, icon: i, label: l, on: () => S.set.theme === k }))],
@@ -1934,15 +2030,102 @@
       ['My records', [{ act: 'exportUser', icon: '⬇', label: 'Export JSON' }, { act: 'exportUserSql', icon: '🗎', label: 'Export SQL' }, { act: 'importUser', icon: '⬆', label: 'Import' }]],
       ['Backup', [{ act: 'exportPage', icon: '\ud83d\udcbe', label: 'Export & backup', tip: 'Back up or export your work, the library sections and the whole database' }]],
       ['Server', [{ act: 'account', icon: '👤', label: 'Account & users', tip: 'Claim the admin account, sign in, manage users and save your records on the server' }]],
-      ['Data', [{ act: 'dataView', icon: '🗄', label: 'Data source', tip: 'Built-in files or a server database' },       { act: 'about', icon: 'ℹ', label: 'Sources & licences' }]]
+      ['Data', [{ act: 'dataView', icon: '🗄', label: 'Data source', tip: 'Built-in files or a server database' }, { act: 'about', icon: 'ℹ', label: 'Sources & licences' }]]
     ]
   };
-  const TABS = [['home', 'Home'], ['dictionary', 'Dictionary'], ['thesaurus', 'Thesaurus'], ['browse', 'Browse A\u2013Z'], ['reference', 'Reference'], ['fill', 'Fill in'], ['spell', 'Spell check'], ['speech', 'Speech'], ['convert', 'Convert'], ['find', 'Find words'], ['lists', 'Word lists'], ['view', 'View'], ['data', 'Data']];
+  const TABS = [
+    ['home', '🏠 Home'],
+    ['language', '📖 Language'],
+    ['math', '🧮 Math'],
+    ['science', '⚛ Science'],
+    ['computers', '💻 Computers'],
+    ['reference', '📚 Reference'],
+    ['view', '👁 View'],
+    ['data', '🗄 Data']
+  ];
   function noWord() { return !S.word; }
+
+  function modCtx() {
+    return {
+      h, lookup, toast, copyText, download, lists: S.lists, currentWord: S.word, onStore, syncRibbon,
+      findWords(mode, q) { S.find = Object.assign(S.find, { mode, q }); setTab('find'); showFind(true); },
+      openMathMode(mode) { setTab('math'); showMath(mode); }
+    };
+  }
+  function showMath(mode) {
+    if (!LC.math) return;
+    if (mode) LC.math.state.mode = mode;
+    S.view = 'math'; setSub(null);
+    LC.math.render($('#view'), modCtx());
+    $('#desk').scrollTop = 0; syncRibbon();
+  }
+  function showDesk(kind) {
+    S.view = 'desk-' + kind; setSub(null);
+    const fn = {
+      grammar: LC.desk && LC.desk.renderGrammar,
+      idioms: LC.desk && LC.desk.renderIdioms,
+      quick: LC.desk && LC.desk.renderQuickRef,
+      notes: LC.desk && LC.desk.renderNotes,
+      handbook: LC.handbook && LC.handbook.renderHandbook,
+      fallacies: LC.handbook && LC.handbook.renderFallacies,
+      timeline: LC.handbook && LC.handbook.renderTimeline,
+      music: LC.handbook && LC.handbook.renderMusic
+    }[kind];
+    if (fn) fn($('#view'), modCtx());
+    $('#desk').scrollTop = 0; syncRibbon();
+  }
+  function showTool(kind) {
+    if (!LC.tools) return;
+    S.view = 'tool-' + kind; setSub(null);
+    const fn = { compare: LC.tools.renderCompare, reverse: LC.tools.renderReverse, rhymes: LC.tools.renderRhymes, analyze: LC.tools.renderAnalyzer }[kind];
+    if (fn) fn($('#view'), modCtx());
+    $('#desk').scrollTop = 0; syncRibbon();
+  }
+  function showStudyTool(kind) {
+    if (!LC.tools) return;
+    S.view = 'study-' + kind; setSub(null);
+    const fn = { study: LC.tools.renderStudy, roots: LC.tools.renderRoots }[kind];
+    if (fn) fn($('#view'), modCtx());
+    $('#desk').scrollTop = 0; syncRibbon();
+  }
+  function showScience(kind) {
+    if (kind === 'world' && LC.world) {
+      S.view = 'sci-world'; setSub(null);
+      LC.world.render($('#view'), modCtx());
+      $('#desk').scrollTop = 0; syncRibbon();
+      return;
+    }
+    if ((kind === 'devref' || kind === 'space') && LC.devref) {
+      S.view = 'sci-' + kind; setSub(null);
+      (kind === 'devref' ? LC.devref.renderDevRef : LC.devref.renderSpace)($('#view'), modCtx());
+      $('#desk').scrollTop = 0; syncRibbon();
+      return;
+    }
+    if (!LC.science) return;
+    S.view = 'sci-' + kind; setSub(null);
+    const fn = { periodic: LC.science.renderPeriodic, pi: LC.science.renderPi, primes: LC.science.renderPrimes }[kind];
+    if (fn) fn($('#view'), modCtx());
+    $('#desk').scrollTop = 0; syncRibbon();
+  }
+  function showBasic(dialect) {
+    if (!LC.basic) return;
+    if (dialect && LC.basic.state.dialect !== dialect && LC.basic.setDialect) {
+      LC.basic.setDialect(dialect);
+    }
+    S.view = 'basic'; setSub(null);
+    LC.basic.render($('#view'), modCtx());
+    $('#desk').scrollTop = 0; syncRibbon();
+  }
 
   function buildRibbon() {
     const tabs = $('#tabs'); tabs.replaceChildren();
-    TABS.forEach(([k, label]) => tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(S.set.tab === k), text: label, onclick: () => { setTab(k); if (k === 'browse' && S.view !== 'browse') showBrowse(); if (k === 'reference' && S.view !== 'ref') openRef(); if (k === 'fill' && S.view !== 'fill') showFill(); if (k === 'spell' && S.view !== 'spell') showSpell(); if (k === 'speech' && S.view !== 'speech') showSpeech('speech'); if (k === 'convert' && S.view !== 'convert') showSpeech('convert'); if (k === 'find' && S.view !== 'find') showFind(false); if (k === 'lists' && S.view !== 'lists') showBuiltIn(builtKey); } })));
+    TABS.forEach(([k, label]) => tabs.append(h('button', { role: 'tab', type: 'button', 'aria-selected': String(S.set.tab === k), text: label, onclick: () => {
+      setTab(k);
+      if (k === 'math' && S.view !== 'math' && !S.view.startsWith('sci-')) showMath();
+      else if (k === 'science' && S.view !== 'sci-periodic' && S.view !== 'sci-world') showScience('periodic');
+      else if (k === 'computers' && S.view !== 'basic') showBasic();
+      else if (k === 'reference' && S.view !== 'ref' && !S.view.startsWith('desk-') && S.view !== 'sci-world') showDesk('grammar');
+    } })));
     const rp = h('div', { class: 'rp', role: 'tabpanel' });
     (RIBBON[S.set.tab] || []).forEach(([name, items]) => {
       const body = h('div', { class: 'grp-body' });
@@ -2011,7 +2194,19 @@
     export(btn) {
       if (!S.entry) return;
       const n = S.entry.word;
-      openMenu(btn, [{ label: 'Text (.txt)', run: () => download(n + '.txt', entryText(S.entry, 'txt')) }, { label: 'Markdown (.md)', run: () => download(n + '.md', entryText(S.entry, 'md')) }, { label: 'Web page (.html)', run: () => download(n + '.html', entryText(S.entry, 'html'), 'text/html') }]);
+      const items = [
+        { label: 'Text (.txt)', run: () => download(n + '.txt', entryText(S.entry, 'txt')) },
+        { label: 'Markdown (.md)', run: () => download(n + '.md', entryText(S.entry, 'md')) },
+        { label: 'Web page (.html)', run: () => download(n + '.html', entryText(S.entry, 'html'), 'text/html') }
+      ];
+      if (LC.tools && LC.tools.cite) {
+        items.push('-',
+          { label: 'Copy citation (APA)', run: () => copyText(LC.tools.cite(S.entry, 'apa'), 'APA citation copied') },
+          { label: 'Copy citation (MLA)', run: () => copyText(LC.tools.cite(S.entry, 'mla'), 'MLA citation copied') },
+          { label: 'Copy citation (Chicago)', run: () => copyText(LC.tools.cite(S.entry, 'chicago'), 'Chicago citation copied') }
+        );
+      }
+      openMenu(btn, items);
     },
     src(btn, k) { S.set.src[k] = S.set.src[k] ? 0 : 1; saveSet(); syncRibbon(); if (S.entry && S.view === 'entry') renderEntry(S.entry); },
     ety() { S.set.ety = !S.set.ety; saveSet(); $('.page') && $('.page').classList.toggle('hide-ety', !S.set.ety); syncRibbon(); },
@@ -2067,7 +2262,23 @@
     width(btn, k) { S.set.width = k; saveSet(); applyLayout(); syncRibbon(); },
     dataView() { showData(); },
     about() { showAbout(); },
-    appsInfo() { window.open('../_info/', '_blank', 'noopener'); }
+    appsInfo() { window.open('../_info/', '_blank', 'noopener'); },
+    mathMode(btn, k) { setTab('math'); if (k === 'calc' && LC.calc && (LC.calc.state.mode === 'sharp' || LC.calc.state.mode === 'prog')) LC.calc.state.mode = 'sci'; showMath(k); },
+    calcSharp() { setTab('math'); if (LC.calc) LC.calc.state.mode = 'sharp'; showMath('calc'); },
+    calcProg() { setTab('computers'); if (LC.calc) LC.calc.state.mode = 'prog'; showMath('calc'); },
+    sciFormulas(btn, cat) { setTab('science'); if (LC.math) { LC.math.state.fcat = cat; } showMath('formulas'); },
+    openBrowse() { setTab('language'); showBrowse(); },
+    openFind() { setTab('language'); showFind(false); },
+    openFill() { setTab('language'); showFill(); },
+    openSpell() { setTab('language'); showSpell(); },
+    openSpeech() { setTab('language'); showSpeech('speech'); },
+    openConvert() { setTab('language'); showSpeech('convert'); },
+    openLists() { setTab('language'); showBuiltIn(builtKey); },
+    deskView(btn, k) { showDesk(k); },
+    toolView(btn, k) { setTab('language'); showTool(k); },
+    studyView(btn, k) { setTab('language'); showStudyTool(k); },
+    sciView(btn, k) { showScience(k); },
+    basicDialect(btn, k) { setTab('computers'); showBasic(k); }
   };
   function applyTheme(t) {
     S.set.theme = t; saveSet(); document.body.dataset.theme = t; document.documentElement.dataset.theme = t; syncRibbon();
@@ -2097,12 +2308,41 @@
   const q = $('#q'), sugg = $('#sugg');
   $('#qClear').addEventListener('click', () => { q.value = ''; q.dispatchEvent(new Event('input')); q.focus(); });
   let sel = -1, suggTimer = 0;
+  function universalMatches(raw) {
+    const ql = raw.toLowerCase();
+    if (ql.length < 2) return [];
+    const hits = [];
+    if (LC.science && LC.science.EL_DATA) {
+      const el = LC.science.EL_DATA.find(e => e.name.toLowerCase() === ql || e.sym.toLowerCase() === ql || String(e.z) === ql);
+      if (el) hits.push({ label: `${el.name} (${el.sym}, #${el.z})`, badge: '⚛ Element', run: () => { setTab('math'); showScience('periodic'); const btn = $(`.pt-cell[title^="${el.z} "]`); if (btn) btn.click(); } });
+    }
+    if (LC.math && LC.math.FORMULAS) {
+      const f = LC.math.FORMULAS.find(x => x.name.toLowerCase().includes(ql) || x.cat.toLowerCase().includes(ql));
+      if (f) hits.push({ label: f.name, badge: '📐 Formula', run: () => { LC.math.state.selFormula = f.id; setTab('math'); showMath('formulas'); } });
+    }
+    if (LC.world && LC.world.CONSTANTS) {
+      const c = LC.world.CONSTANTS.find(x => x[1].toLowerCase().includes(ql) || x[0].toLowerCase() === ql);
+      if (c) hits.push({ label: `${c[0]} — ${c[1]}`, badge: '🔬 Constant', run: () => { setTab('math'); showScience('world'); } });
+    }
+    if (LC.desk && LC.desk.CONFUSABLES) {
+      const cf = LC.desk.CONFUSABLES.find(([ws]) => ws.some(w => w.toLowerCase() === ql));
+      if (cf) hits.push({ label: cf[0].join(' / '), badge: '⚖ Grammar', run: () => { setTab('reference'); showDesk('grammar'); } });
+    }
+    return hits.slice(0, 3);
+  }
   function showSugg() {
     const v = q.value.trim();
     if (!v || /[*?]/.test(v)) { hideSugg(); return; }
-    const list = LC.complete(v, 8);
-    if (!list.length) { hideSugg(); return; }
-    sugg.replaceChildren(...list.map((w, i) => h('li', { role: 'option', 'data-w': w, id: 'sg' + i, 'aria-selected': 'false' }, h('span', { text: w }), dots(LC.flagsOf(w)))));
+    const list = LC.complete(v, 7);
+    const uni = universalMatches(v);
+    if (!list.length && !uni.length) { hideSugg(); return; }
+    const nodes = list.map((w, i) => h('li', { role: 'option', 'data-w': w, id: 'sg' + i, 'aria-selected': 'false' }, h('span', { text: w }), dots(LC.flagsOf(w))));
+    uni.forEach((u, j) => {
+      const li = h('li', { role: 'option', id: 'sg' + (list.length + j), 'aria-selected': 'false' }, h('span', { text: u.label }), h('span', { class: 'hint', style: 'margin-left:auto', text: u.badge }));
+      li._run = u.run;
+      nodes.push(li);
+    });
+    sugg.replaceChildren(...nodes);
     sugg.hidden = false; q.setAttribute('aria-expanded', 'true'); sel = -1;
   }
   function hideSugg() { sugg.hidden = true; q.setAttribute('aria-expanded', 'false'); sel = -1; }
@@ -2121,10 +2361,18 @@
   $('#searchForm').addEventListener('submit', e => {
     e.preventDefault();
     const pick = sel >= 0 ? $$('li', sugg)[sel] : null;
+    hideSugg();
+    if (pick && pick._run) { pick._run(); return; }
     const v = pick ? pick.dataset.w : q.value;
-    hideSugg(); lookup(v);
+    lookup(v);
   });
-  sugg.addEventListener('mousedown', e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); hideSugg(); lookup(li.dataset.w); } });
+  sugg.addEventListener('mousedown', e => {
+    const li = e.target.closest('li');
+    if (li) {
+      e.preventDefault(); hideSugg();
+      if (li._run) li._run(); else lookup(li.dataset.w);
+    }
+  });
   q.addEventListener('blur', () => setTimeout(hideSugg, 120));
   q.addEventListener('focus', () => q.select());
 

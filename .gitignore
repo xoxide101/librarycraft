@@ -1,6 +1,7 @@
 /sources/*
 !/sources/README.md
-/data/
+/data/*
+!/data/pi100k.js
 /api/config.php
 docs/.env
 node_modules/

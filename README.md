@@ -31,5 +31,22 @@ Test with `node build/test_lang.js`.
 
 ## Words without definitions
 
+`node build/mine_stubs.js` scans the words that have no definition and writes `data/mined.js`: likely matches among words that do (another spelling, base form, same letters without the hyphen). Review them in Fill in > Mined matches. Words with no match go through the Fill-in queue with Search online.
 
-ode build/mine_stubs.js scans the words that have no definition and writes data/mined.js: likely matches among words that do (another spelling, base form, same letters without the hyphen). Review them in Fill in > Mined matches. Words with no match go through the Fill-in queue with Search online.
+## Extended Reference, Math, Science & Programming Modules
+
+All extended modules are standalone, zero-dependency vanilla JS attached to `window.LC` (loaded before `js/ui.js` in both `index.html` and `index.orig.html`):
+
+- `js/math.js` — Safe expression evaluator (`LC.math.evaluate`, 45+ built-in functions), step-by-step Algebra Solver, 38 Guided Standard Formulas (Algebra, Geometry, Trig, Physics, Finance, Statistics, Everyday, Lean/Ops), and offline + optional AI Math Help.
+- `js/calc.js` — Fabric-style Android Standard/Scientific calculator (`INV`/`2ndF`, memory, history), Sharp Procedural programmable calculator (registers `A–Y`, multi-step procedures), and Programmer (`DEC`/`HEX`/`OCT`/`BIN`) calculator.
+- `js/studio.js` — Formula Studio: multi-line formula editor (`over` / `/`), pure HTML/CSS stacked-fraction math renderer, auto-detected variable sliders, two-sided `LHS = RHS` balance check & numerical solver, What-If sweep table, and built-in Function Reference.
+- `js/graph.js` — Interactive 2D Grapher (`y = f(x)` multi-curve plotting, drag pan, wheel/button zoom, live crosshair trace, root & intersection finder, PNG export).
+- `js/notebook.js` — Multi-Page Formula Notebook & Document Inspector (`.txt`/`.md`/`.html`, cross-page evaluation, undefined/conflicting variable warnings).
+- `js/lean.js` & `api/lean.php` — Lean 4 Proof Workbench (editor, Unicode symbol bar, starter proofs, Formula Studio → Lean 4 exporter, Tactic Cheat Sheet, optional server `lean --stdin` runner, offline checker + Lean 4 Web link).
+- `js/science.js` & `data/pi100k.js` — Complete 118-element Interactive Periodic Table (click-for-details + exact Aufbau/exception electron configs), 100,000 Chudnovsky-validated digits of π with search & landmarks, and Prime Number Explorer (all 664,579 primes ≤ 10M, Twin/Sophie/Palindromic/all 52 Mersenne primes, BigInt Miller-Rabin tester).
+- `js/world.js` — CODATA Scientific & Math Constants, Live World Clock & Time Zone Converter, and Countries/Capitals/Currencies/Dialing Codes Atlas.
+- `js/handbook.js` — Practical Handbook (kitchen/baking, oven temps, paper sizes, workshop fractions, AWG wire gauges, shoe sizes), Logical Fallacies & Cognitive Biases, World History & Science Timeline, and Music & Sound Reference (Web Audio pitch player, chords, scales, tempos).
+- `js/devref.js` — Developer Reference Desk (live Regex tester, Color/WCAG contrast checker, ASCII table, HTTP status codes, network ports) and Solar System & Earth Almanac (11 bodies + weight-on-planet calculator).
+- `js/basic.js` — Multi-Dialect BASIC Studio supporting Classic Numbered Microsoft BASIC, Structured GFA-BASIC (with procedures & 2D graphics), and Event-Driven Visual Basic (live interactive Forms & `_Click` handlers), with local Save/Load and `.bas` import/export.
+- `js/desk.js` — Reference Desk: Confusable Words & Grammar Guide, Idioms/Proverbs/Quotations, Quick Reference (Unit Converter, Roman Numerals, Symbols, Greek, NATO, SI), and Personal Notes Shelf (`[[word]]` links).
+- `js/tools.js` & `api/api.php` (`action=searchdef`) — Side-by-Side Word Compare, Reverse Dictionary (full-DB + offline fallback), Rhyme & Syllable Finder, Readability & Vocabulary Analyzer, Flashcards & Quiz, Word Roots Explorer, and APA/MLA/Chicago citations.

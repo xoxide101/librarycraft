@@ -78,6 +78,35 @@ try {
         out($e, 200, 3600);
     }
 
+    if ($action === 'searchdef') {
+        $q = trim((string)($_GET['q'] ?? ''));
+        if (strlen($q) < 2 || strlen($q) > 120) out(['error' => 'bad query'], 400);
+        $terms = array_values(array_filter(preg_split('/\s+/', $q), fn($t) => strlen($t) >= 2));
+        if (!$terms) out(['results' => []]);
+        $terms = array_slice($terms, 0, 5);
+        $like = fn(string $col) => implode(' AND ', array_fill(0, count($terms), "$col LIKE ?"));
+        $params = array_map(fn($t) => '%' . $t . '%', $terms);
+        $seen = [];
+        $res = [];
+        $add = function (array $rows, string $src) use (&$seen, &$res) {
+            foreach ($rows as [$w, $d]) {
+                if (isset($seen[$w])) continue;
+                $seen[$w] = true;
+                $res[] = ['word' => $w, 'def' => mb_substr(str_replace("\t", '; ', (string)$d), 0, 260), 'src' => $src];
+                if (count($res) >= 60) return true;
+            }
+            return false;
+        };
+        if (!$add(all($pdo, 'SELECT word, def FROM oxford WHERE ' . $like('def') . ' LIMIT 40', $params), 'Oxford')) {
+            if (!$add(all($pdo, 'SELECT word, gloss FROM senses WHERE ' . $like('gloss') . ' LIMIT 40', $params), 'WordNet')) {
+                if (!$add(all($pdo, 'SELECT word, def FROM modern WHERE ' . $like('def') . ' LIMIT 30', $params), 'Modern')) {
+                    $add(all($pdo, 'SELECT word, def FROM webster WHERE ' . $like('def') . ' LIMIT 30', $params), 'Webster');
+                }
+            }
+        }
+        out(['results' => $res], 200, 60);
+    }
+
     out(['error' => 'unknown action'], 400);
 } catch (Throwable $e) {
     error_log('LibraryCraft API: query failed');
