@@ -184,7 +184,7 @@
     // Display screen (Android Material/Fabric live display)
     const screen = h('div', { class: 'calc-screen' });
     const exprIn = h('input', {
-      type: 'text', class: 'calc-expr', value: CS.expr, placeholder: '0',
+      type: 'text', inputmode: 'none', class: 'calc-expr', value: CS.expr, placeholder: '0',
       'aria-label': 'Calculator expression', autocomplete: 'off', spellcheck: 'false'
     });
     const prevOut = h('div', { class: 'calc-prev', 'aria-live': 'polite', text: CS.err || CS.preview });
@@ -238,19 +238,16 @@
     function push(tok) {
       CS.expr += tok;
       updateDisplay();
-      exprIn.focus();
     }
     function backspace() {
       CS.expr = CS.expr.slice(0, -1);
       updateDisplay();
-      exprIn.focus();
     }
     function clearAll() {
       CS.expr = '';
       CS.preview = '';
       CS.err = '';
       updateDisplay();
-      exprIn.focus();
     }
     function memOp(op) {
       let cur = CS.ans;
