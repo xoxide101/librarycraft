@@ -1998,8 +1998,17 @@
         { act: 'basicDialect', arg: 'gfa', icon: '⚡', label: 'GFA-BASIC', tip: 'Structured GFA-BASIC (Atari / DOS / Windows)', on: () => S.view === 'basic' && LC.basic && LC.basic.state.dialect === 'gfa' },
         { act: 'basicDialect', arg: 'vb', icon: '🪟', label: 'Visual Basic', tip: 'Event-driven Visual Basic with live Forms & buttons', on: () => S.view === 'basic' && LC.basic && LC.basic.state.dialect === 'vb' }
       ]],
+      ['Docs & Guides', [
+        { act: 'techDoc', arg: 'python', icon: '🐍', label: 'Python', tip: 'Python syntax, venv, JSON, SQLite & stdlib reference', on: () => S.view === 'techdocs' && LC.techdocs && LC.techdocs.state.section === 'python' },
+        { act: 'techDoc', arg: 'linux', icon: '🐧', label: 'Linux', tip: 'Linux & Bash commands, systemd, permissions, rsync & networking', on: () => S.view === 'techdocs' && LC.techdocs && LC.techdocs.state.section === 'linux' },
+        { act: 'techDoc', arg: 'powershell', icon: 'PS', label: 'PowerShell', tip: 'Windows PowerShell 5.1 & 7+ cmdlets, pipelines & UNC shares', on: () => S.view === 'techdocs' && LC.techdocs && LC.techdocs.state.section === 'powershell' },
+        { act: 'techDoc', arg: 'sql', icon: 'SQL', label: 'SQL', tip: 'MySQL, MariaDB & MS SQL Server (T-SQL) queries, upserts, users & backups', on: () => S.view === 'techdocs' && LC.techdocs && LC.techdocs.state.section === 'sql' },
+        { act: 'techDoc', arg: 'agents', icon: '🤖', label: 'AI Agents', tip: 'Multi-agent workflows, MCP, prompting & local Ollama/OpenAI APIs', on: () => S.view === 'techdocs' && LC.techdocs && LC.techdocs.state.section === 'agents' },
+        { act: 'techDoc', arg: 'devops', icon: '🛠', label: 'Git & Docker', tip: 'Git, GitHub CLI & Docker Compose reference', on: () => S.view === 'techdocs' && LC.techdocs && LC.techdocs.state.section === 'devops' }
+      ]],
       ['Developer & Logic', [
         { act: 'calcProg', icon: '0x', label: 'Programmer', tip: 'DEC / HEX / OCT / BIN converter and bitwise operations', on: () => S.view === 'math' && LC.math && LC.math.state.mode === 'calc' && LC.calc && LC.calc.state.mode === 'prog' },
+        { act: 'proView', arg: 'netlogic', icon: '🔌', label: 'Logic & Subnet', tip: 'Boolean Truth Table generator and IPv4/CIDR Subnet Calculator', on: () => S.view === 'pro-netlogic' },
         { act: 'sciView', arg: 'devref', icon: '🧰', label: 'Dev Ref', tip: 'Live Regex tester, Color/WCAG contrast, ASCII table, HTTP codes & ports', on: () => S.view === 'sci-devref' },
         { act: 'mathMode', arg: 'lean', icon: '∀', label: 'Lean 4', tip: 'Lean 4 Proof Assistant & formal verification workbench', on: () => S.view === 'math' && LC.math && LC.math.state.mode === 'lean' },
         { act: 'refCat', arg: 'tech', icon: '💻', label: 'Computing & AI', tip: 'Computing, programming and AI reference terms', on: () => S.view === 'ref' && S.ref.cat === 'tech' },
@@ -2008,6 +2017,8 @@
     ],
     reference: [
       ['Library Desk', [
+        { act: 'deskView', arg: 'reader', icon: '📖', label: 'Reading Room', tip: 'Open .txt/.md/.html books with click-to-define & clip to Notes/Flashcards', on: () => S.view === 'desk-reader' },
+        { act: 'deskView', arg: 'biblio', icon: '🔖', label: 'Bibliography', tip: 'Format project sources in APA 7, MLA 9, Chicago & BibTeX', on: () => S.view === 'desk-biblio' },
         { act: 'deskView', arg: 'handbook', icon: '🛠', label: 'Handbook', tip: 'Kitchen/baking, oven temps, paper sizes, workshop fractions, AWG & shoe sizes', on: () => S.view === 'desk-handbook' },
         { act: 'deskView', arg: 'grammar', icon: '⚖', label: 'Grammar', tip: 'Confusable words and punctuation guide', on: () => S.view === 'desk-grammar' },
         { act: 'deskView', arg: 'idioms', icon: '❝', label: 'Idioms & Quotes', tip: 'Idioms, proverbs and quotations', on: () => S.view === 'desk-idioms' },
@@ -2020,6 +2031,22 @@
       ]],
       ['Modern Usage & Guides', REF_CATS.filter(([k]) => k !== 'tech').map(([k, l]) => ({ act: 'refCat', arg: k, icon: { chat: '\ud83d\udcac', slang: '\ud83d\udde3', email: '\u2709', social: '\ud83d\udc65', gaming: '\ud83c\udfae', emoticon: ':-)', emoji: '\ud83d\ude00', roget: 'R', urban: 'U' }[k], label: l.replace(' & texting', '').replace(' & work', '').replace(' media', '').replace(' concepts', '').replace(' slang', ''), tip: l, on: () => S.view === 'ref' && S.ref.cat === k }))],
       ['Tools', [{ act: 'refExplain', icon: '\ud83d\udd0e', label: 'Explain text', tip: 'Paste a message to explain its shorthand and emoji' }, { act: 'refExport', icon: '\u2b07', label: 'Export CSV', tip: 'Save this category as a CSV file' }]]
+    ],
+    learn: [
+      ['Learning & Courses', [
+        { act: 'learnMode', arg: 'courses', icon: '📚', label: 'Courses', tip: 'Create & follow multi-lesson courses with linked flashcards and tests', on: () => S.view === 'learn' && LC.learn && LC.learn.state.mode === 'courses' },
+        { act: 'learnMode', arg: 'cards', icon: '🃏', label: 'Flashcards', tip: 'Create custom decks or auto-pull cards from Periodic Table, Math, Capitals & Words', on: () => S.view === 'learn' && LC.learn && LC.learn.state.mode === 'cards' },
+        { act: 'deskView', arg: 'reader', icon: '📖', label: 'Reading Room', tip: 'Open .txt/.md/.html books with click-to-define & clip to Notes/Flashcards', on: () => S.view === 'desk-reader' },
+        { act: 'openTyping', icon: '⌨', label: 'Typing', tip: 'Typing practice & WPM speed test (Oxford 3000, quotes, code & home-row drills)', on: () => S.view === 'typing' },
+        { act: 'openSkills', icon: '🎯', label: 'Skills & Drills', tip: 'Math tables (US/Russian/Box), Print/Cursive handwriting & Schulte/Hand-Eye drills', on: () => S.view === 'skills' }
+      ]],
+      ['Testing & Scoring', [
+        { act: 'learnTest', arg: 'edit', icon: '📝', label: 'Test Builder', tip: 'Author MC, True/False & Short Answer tests or auto-generate from system data', on: () => S.view === 'learn' && LC.learn && LC.learn.state.mode === 'tests' && LC.learn.state.testSub === 'edit' },
+        { act: 'learnTest', arg: 'take', icon: '▶', label: 'Take Test', tip: 'Take a test interactively with instant auto-scoring', on: () => S.view === 'learn' && LC.learn && LC.learn.state.mode === 'tests' && LC.learn.state.testSub === 'take' },
+        { act: 'learnTest', arg: 'key', icon: '🔑', label: 'Scoring Key', tip: 'View answer key and publish standalone Student Test HTML + Scoring Key', on: () => S.view === 'learn' && LC.learn && LC.learn.state.mode === 'tests' && LC.learn.state.testSub === 'key' },
+        { act: 'proView', arg: 'grader', icon: '📊', label: 'Grader', tip: 'Batch-grade student answers against a Scoring Key and export CSV', on: () => S.view === 'pro-grader' },
+        { act: 'proView', arg: 'packet', icon: '🖨', label: 'Study Packet', tip: 'Bundle Course, Flashcards, Formulas & Test into a printable handout', on: () => S.view === 'pro-packet' }
+      ]]
     ],
     view: [
       ['Theme', [['auto', 'Auto', '◐'], ['light', 'Light', '☀'], ['dark', 'Dark', '☾']].map(([k, l, i]) => ({ act: 'theme', arg: k, icon: i, label: l, on: () => S.set.theme === k }))],
@@ -2040,6 +2067,7 @@
     ['science', '⚛ Science'],
     ['computers', '💻 Computers'],
     ['reference', '📚 Reference'],
+    ['learn', '🎓 Learn'],
     ['view', '👁 View'],
     ['data', '🗄 Data']
   ];
@@ -2069,9 +2097,24 @@
       handbook: LC.handbook && LC.handbook.renderHandbook,
       fallacies: LC.handbook && LC.handbook.renderFallacies,
       timeline: LC.handbook && LC.handbook.renderTimeline,
-      music: LC.handbook && LC.handbook.renderMusic
+      music: LC.handbook && LC.handbook.renderMusic,
+      reader: LC.reader && LC.reader.renderReader,
+      biblio: LC.reader && LC.reader.renderBiblio
     }[kind];
     if (fn) fn($('#view'), modCtx());
+    $('#desk').scrollTop = 0; syncRibbon();
+  }
+  function showPro(kind) {
+    if (!LC.protools) return;
+    S.view = 'pro-' + kind; setSub(null);
+    const fn = { netlogic: LC.protools.renderNetLogic, packet: LC.protools.renderPacket, grader: LC.protools.renderGrader }[kind];
+    if (fn) fn($('#view'), modCtx());
+    $('#desk').scrollTop = 0; syncRibbon();
+  }
+  function showTechDocs(sec) {
+    if (!LC.techdocs) return;
+    S.view = 'techdocs'; setSub(null);
+    LC.techdocs.render($('#view'), modCtx(), sec);
     $('#desk').scrollTop = 0; syncRibbon();
   }
   function showTool(kind) {
@@ -2116,6 +2159,24 @@
     LC.basic.render($('#view'), modCtx());
     $('#desk').scrollTop = 0; syncRibbon();
   }
+  function showLearn(mode) {
+    if (!LC.learn) return;
+    S.view = 'learn'; setSub(null);
+    LC.learn.render($('#view'), modCtx(), mode);
+    $('#desk').scrollTop = 0; syncRibbon();
+  }
+  function showTyping() {
+    if (!LC.typing) return;
+    S.view = 'typing'; setSub(null);
+    LC.typing.render($('#view'), modCtx());
+    $('#desk').scrollTop = 0; syncRibbon();
+  }
+  function showSkills(sub) {
+    if (!LC.skills) return;
+    S.view = 'skills'; setSub(null);
+    LC.skills.render($('#view'), modCtx(), sub);
+    $('#desk').scrollTop = 0; syncRibbon();
+  }
 
   function buildRibbon() {
     const tabs = $('#tabs'); tabs.replaceChildren();
@@ -2125,6 +2186,7 @@
       else if (k === 'science' && S.view !== 'sci-periodic' && S.view !== 'sci-world') showScience('periodic');
       else if (k === 'computers' && S.view !== 'basic') showBasic();
       else if (k === 'reference' && S.view !== 'ref' && !S.view.startsWith('desk-') && S.view !== 'sci-world') showDesk('grammar');
+      else if (k === 'learn' && S.view !== 'learn') showLearn();
     } })));
     const rp = h('div', { class: 'rp', role: 'tabpanel' });
     (RIBBON[S.set.tab] || []).forEach(([name, items]) => {
@@ -2278,7 +2340,13 @@
     toolView(btn, k) { setTab('language'); showTool(k); },
     studyView(btn, k) { setTab('language'); showStudyTool(k); },
     sciView(btn, k) { showScience(k); },
-    basicDialect(btn, k) { setTab('computers'); showBasic(k); }
+    basicDialect(btn, k) { setTab('computers'); showBasic(k); },
+    learnMode(btn, k) { setTab('learn'); showLearn(k); },
+    learnTest(btn, sub) { setTab('learn'); if (LC.learn) LC.learn.state.testSub = sub; showLearn('tests'); },
+    openTyping() { setTab('learn'); showTyping(); },
+    openSkills() { setTab('learn'); showSkills(); },
+    proView(btn, k) { showPro(k); },
+    techDoc(btn, sec) { setTab('computers'); showTechDocs(sec); }
   };
   function applyTheme(t) {
     S.set.theme = t; saveSet(); document.body.dataset.theme = t; document.documentElement.dataset.theme = t; syncRibbon();

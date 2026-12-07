@@ -517,3 +517,17 @@ body.busy,body.busy *{cursor:progress!important}
 .rb:active:not(:disabled){transform:scale(.97)}
 .rb[aria-pressed=true],.rb.on{box-shadow:inset 0 0 0 1px var(--amber),0 1px 3px #0001}
 .rb[aria-pressed=true] span,.rb.on span{font-weight:700}
+
+/* Typing Practice & Visual Keyboard */
+.typ-box{font-family:ui-monospace,Consolas,monospace;font-size:1.25rem;line-height:1.75;padding:16px 18px;letter-spacing:.02em;user-select:none;cursor:text}
+.tc.ok{color:#2e7d32}
+:root[data-theme=dark] .tc.ok{color:#66bb6a}
+.tc.bad{background:#c6282833;color:#c62828;border-radius:3px}
+:root[data-theme=dark] .tc.bad{background:#ff525238;color:#ff8a80}
+.tc.cur{background:var(--amber);color:#2a2000;border-radius:3px}
+.typ-in{font-family:ui-monospace,Consolas,monospace;font-size:1.05rem}
+.typ-kb{display:flex;flex-direction:column;gap:5px;align-items:center;padding:12px}
+.kb-row{display:flex;gap:5px;flex-wrap:nowrap;justify-content:center}
+.kb-key{min-width:34px;height:34px;display:inline-grid;place-items:center;border:1px solid var(--line2);border-radius:6px;background:var(--bg);color:var(--fg);font-size:.82rem;font-weight:700}
+.kb-space{min-width:210px}
+.kb-key.next{background:var(--amber);border-color:var(--amber-d);color:#2a2000;box-shadow:0 0 0 2px var(--amber2)}
