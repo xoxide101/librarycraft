@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#f2b705">
+<title>LibraryCraft Math &amp; Algebra</title>
+<link rel="stylesheet" href="lc.css">
+<style>
+  html,body{height:100%;overflow:auto;display:block}
+  #appHeader{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;padding:10px 12px;background:linear-gradient(180deg,var(--amber2),var(--amber));color:var(--ink-on-amber);box-shadow:0 2px 6px #0002}
+  :root[data-theme=dark] #appHeader{background:linear-gradient(180deg,#b88a00,#8f6a00);color:#fff7d6}
+  @media (prefers-color-scheme:dark){:root[data-theme=auto] #appHeader{background:linear-gradient(180deg,#b88a00,#8f6a00);color:#fff7d6}}
+  #appHeader .mark{font-size:.82rem;padding:5px 8px 4px}
+  #appHeader .title{font-weight:700;font-size:.95rem;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #navBar{display:flex;gap:5px;padding:8px 10px;background:var(--ribbon);border-bottom:1px solid var(--line2);overflow-x:auto;scrollbar-width:none}
+  #navBar::-webkit-scrollbar{display:none}
+  #navBar button{border:1px solid var(--line2);border-radius:999px;padding:6px 12px;background:var(--panel);color:var(--fg);font-weight:600;font-size:.84rem;white-space:nowrap}
+  #navBar button.on{background:var(--amber);border-color:var(--amber-d);color:#2a2000}
+  #appRoot{padding:10px 10px 32px;max-width:860px;margin:0 auto}
+  .math-page .head{display:none}
+  .math-page .seg-inline{display:none}
+  .calc-layout{grid-template-columns:1fr!important}
+  .calc-device{max-width:460px;margin:0 auto;width:100%}
+  #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#2a2000;color:#fff7d6;padding:8px 16px;border-radius:999px;font-weight:600;z-index:99;box-shadow:0 4px 14px #0005}
+</style>
+</head>
+<body data-theme="auto">
+<header id="appHeader">
+  <span class="mark">LIBRARY<b>CRAFT</b></span>
+  <span class="title">Math &amp; Algebra</span>
+  <button id="themeBtn" type="button" class="icon" aria-label="Switch theme">◐</button>
+</header>
+<nav id="navBar" role="tablist" aria-label="Math tools"></nav>
+<main id="appRoot"></main>
+<div id="toast" hidden></div>
+
+<script src="math.js"></script>
+<script src="calc.js"></script>
+<script src="studio.js"></script>
+<script src="graph.js"></script>
+<script>
+(function(){
+  'use strict';
+  const LC = window.LC;
+  const $ = s => document.querySelector(s);
+  function h(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    if (attrs) for (const k in attrs) {
+      const v = attrs[k];
+      if (v === false || v == null) continue;
+      if (k === 'class') e.className = v;
+      else if (k === 'text') e.textContent = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? '' : v);
+    }
+    kids.flat().forEach(c => { if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c))); });
+    return e;
+  }
+  let tt = 0;
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 1800);
+  }
+  async function copyText(text, msg) {
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) { const ta = h('textarea', { style: 'position:fixed;left:-999px' }); ta.value = text; document.body.append(ta); ta.select(); try { document.execCommand('copy'); } catch (er) {} ta.remove(); }
+    toast(msg || 'Copied');
+  }
+  let theme = localStorage.getItem('lc.apk.theme') || 'auto';
+  function applyTheme(t) { theme = t; localStorage.setItem('lc.apk.theme', t); document.documentElement.dataset.theme = t; document.body.dataset.theme = t; }
+  applyTheme(theme);
+  $('#themeBtn').onclick = () => applyTheme(theme === 'dark' ? 'light' : 'dark');
+
+  const MODES = [
+    ['calc', '🧮 Calculator'],
+    ['sharp', '📟 Sharp Calc'],
+    ['studio', '🧪 Studio'],
+    ['graph', '📈 Graph'],
+    ['algebra', '𝑥 Algebra'],
+    ['formulas', '📐 Formulas'],
+    ['help', '💡 Help']
+  ];
+  let cur = 'calc';
+  function openMode(m) {
+    cur = m;
+    if (m === 'sharp') { LC.calc.state.mode = 'sharp'; LC.math.state.mode = 'calc'; }
+    else if (m === 'calc') { if (LC.calc.state.mode === 'sharp') LC.calc.state.mode = 'sci'; LC.math.state.mode = 'calc'; }
+    else { LC.math.state.mode = m; }
+    drawNav();
+    LC.math.render($('#appRoot'), { h, toast, copyText, openMathMode: openMode });
+    window.scrollTo(0, 0);
+  }
+  function drawNav() {
+    const nb = $('#navBar'); nb.replaceChildren();
+    MODES.forEach(([k, lbl]) => nb.append(h('button', { type: 'button', class: cur === k ? 'on' : '', text: lbl, onclick: () => openMode(k) })));
+  }
+  openMode('calc');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+name: Build LibraryCraft Math Android APK
+
+on:
+  push:
+    paths:
+      - 'android-calc/**'
+      - 'js/math.js'
+      - 'js/calc.js'
+      - 'js/studio.js'
+      - 'js/graph.js'
+      - 'css/lc.css'
+      - '.github/workflows/build-calc-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sync latest Math & Calculator web assets
+        run: |
+          mkdir -p android-calc/app/src/main/assets/www
+          cp css/lc.css android-calc/app/src/main/assets/www/
+          cp js/math.js js/calc.js js/studio.js js/graph.js android-calc/app/src/main/assets/www/
+          if [ -f icons/icon-192.png ]; then
+            mkdir -p android-calc/app/src/main/res/mipmap-xxxhdpi
+            cp icons/icon-192.png android-calc/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build signed APK
+        working-directory: android-calc
+        run: gradle assembleDebug --no-daemon
+
+      - name: Copy APK to friendly filename
+        run: |
+          cp android-calc/app/build/outputs/apk/debug/app-debug.apk LibraryCraft-Math-Calculator.apk
+          ls -lh LibraryCraft-Math-Calculator.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LibraryCraft-Math-Calculator-APK
+          path: LibraryCraft-Math-Calculator.apk
+
+      - name: Attach APK to v0.3.0 release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload v0.3.0 LibraryCraft-Math-Calculator.apk --clobber || true
