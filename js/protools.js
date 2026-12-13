@@ -58,7 +58,7 @@
 
   function calcSubnet(cidr) {
     const m = String(cidr || '').trim().match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)\s*\/\s*(\d+)$/);
-    if (!m) throw new Error('Enter IPv4/CIDR like 192.168.43.8/24');
+    if (!m) throw new Error('Enter IPv4/CIDR like 192.168.1.8/24');
     const oct = [1, 2, 3, 4].map(i => Number(m[i])), pre = Number(m[5]);
     if (oct.some(o => o < 0 || o > 255) || pre < 0 || pre > 32) throw new Error('Octets must be 0–255 and prefix 0–32');
     const ip = (((oct[0] << 24) | (oct[1] << 16) | (oct[2] << 8) | oct[3]) >>> 0);
@@ -128,7 +128,7 @@
 
     // 2. IPv4 / CIDR Subnet Calculator
     const nCard = h('div', { class: 'card' }, h('h2', { text: 'IPv4 / CIDR Subnet Calculator' }));
-    const nIn = h('input', { type: 'text', class: 'math-in', value: '192.168.43.8/24', placeholder: 'e.g. 192.168.43.8/24 or 10.0.0.1/16' });
+    const nIn = h('input', { type: 'text', class: 'math-in', value: '192.168.1.8/24', placeholder: 'e.g. 192.168.1.8/24 or 10.0.0.1/16' });
     const nOut = h('div');
     function runNet() {
       nOut.replaceChildren();

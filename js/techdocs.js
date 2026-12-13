@@ -21,7 +21,7 @@
         ['Read & Write JSON', 'Load and save UTF-8 JSON cleanly with pathlib.', 'import json\nfrom pathlib import Path\ndata = json.loads(Path("data.json").read_text(encoding="utf-8"))\nPath("out.json").write_text(json.dumps(data, indent=2), encoding="utf-8")'],
         ['List & Dict Comprehensions', 'Concise filtering and mapping in Python.', 'squares = [x * x for x in range(10) if x % 2 == 0]\nby_len = {w: len(w) for w in ["alpha", "beta", "gamma"]}'],
         ['SQLite Quick Query', 'Built-in SQL database with zero external packages.', 'import sqlite3\ncon = sqlite3.connect("app.db")\nrows = con.execute("SELECT word, def FROM words WHERE word LIKE ?", ("lib%",)).fetchall()'],
-        ['HTTP Request (urllib / requests)', 'Call a REST API or OpenAI-compatible endpoint.', 'import urllib.request, json\nwith urllib.request.urlopen("http://192.168.43.8/craft/librarycraft/api/api.php?action=info") as r:\n    print(json.loads(r.read()))'],
+        ['HTTP Request (urllib / requests)', 'Call a REST API or OpenAI-compatible endpoint.', 'import urllib.request, json\nwith urllib.request.urlopen("http://192.168.1.8/craft/librarycraft/api/api.php?action=info") as r:\n    print(json.loads(r.read()))'],
         ['Run External Command (subprocess)', 'Execute a shell command safely and capture output.', 'import subprocess\nres = subprocess.run(["git", "status", "--short"], capture_output=True, text=True)\nprint(res.stdout)'],
         ['pip & requirements.txt', 'Install, upgrade, and lock package versions.', 'pip install -r requirements.txt\npip freeze > requirements.txt\npip install --upgrade pip'],
         ['Read & Write CSV', 'Parse CSV rows as dictionaries and write clean CSV files.', 'import csv\nwith open("in.csv", newline="", encoding="utf-8") as f:\n    rows = list(csv.DictReader(f))\nwith open("out.csv", "w", newline="", encoding="utf-8") as f:\n    w = csv.DictWriter(f, fieldnames=rows[0].keys()); w.writeheader(); w.writerows(rows)'],
@@ -41,9 +41,9 @@
         ['Systemd Service Management', 'Start, restart, enable, and inspect service logs.', 'sudo systemctl status mariadb\nsudo systemctl restart apache2\njournalctl -u mariadb -n 50 --no-pager'],
         ['Disk, Memory & Processes', 'Check storage usage, RAM, and running processes.', 'df -h\ndu -sh *\nfree -h\nps aux | grep -i php'],
         ['Listening Ports & Network', 'See open sockets, IP addresses, and test endpoints.', 'ss -tulnp\nip -br addr\ncurl -i http://127.0.0.1/craft/librarycraft/api/api.php?action=info'],
-        ['Archive & Sync (tar / rsync)', 'Compress a backup or mirror folders over SSH.', 'tar -czvf backup-$(date +%F).tar.gz librarycraft/\nrsync -avz --delete ./librarycraft/ user@192.168.43.8:/var/www/craft/librarycraft/'],
+        ['Archive & Sync (tar / rsync)', 'Compress a backup or mirror folders over SSH.', 'tar -czvf backup-$(date +%F).tar.gz librarycraft/\nrsync -avz --delete ./librarycraft/ user@192.168.1.8:/var/www/craft/librarycraft/'],
         ['Text Pipes (awk / sed / sort)', 'Filter columns, replace inline, and count unique values.', 'sort words.txt | uniq -c | sort -nr | head -n 20\nsed -i "s/old/new/g" file.txt'],
-        ['SSH Keygen & Passwordless Login', 'Generate an Ed25519 SSH key and install it on a server.', 'ssh-keygen -t ed25519 -C "you@host"\nssh-copy-id user@192.168.43.8'],
+        ['SSH Keygen & Passwordless Login', 'Generate an Ed25519 SSH key and install it on a server.', 'ssh-keygen -t ed25519 -C "you@host"\nssh-copy-id user@192.168.1.8'],
         ['Cron Job Schedule (crontab)', 'Edit recurring jobs (min hour day month weekday).', 'crontab -e\n# Every day at 3:15 AM:\n15 3 * * * /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1'],
         ['Kill Process Using a Port', 'Find and stop whatever is holding port 8080.', 'sudo lsof -i :8080\nsudo fuser -k 8080/tcp'],
         ['Live Log Tail & Watch', 'Stream growing log files or repeat a command every 2 seconds.', 'tail -f /var/log/apache2/error.log\nwatch -n 2 "df -h && free -h"'],
@@ -56,20 +56,20 @@
       title: 'PowerShell Reference',
       sub: 'Windows PowerShell 5.1 & PowerShell 7+ cmdlets, pipelines, UNC shares, and networking.',
       items: [
-        ['List & Filter Files', 'List directory items, filter recursively, or search text.', 'Get-ChildItem -LiteralPath "\\\\192.168.43.8\\Web\\craft\\librarycraft"\nSelect-String -Path "js\\*.js" -Pattern "function render"'],
+        ['List & Filter Files', 'List directory items, filter recursively, or search text.', 'Get-ChildItem -LiteralPath "\\\\192.168.1.8\\Web\\craft\\librarycraft"\nSelect-String -Path "js\\*.js" -Pattern "function render"'],
         ['Windows PowerShell 5.1 Chaining', 'PowerShell 5.1 uses `;` instead of `&&` for chaining commands.', 'git add -A; if ($?) { git commit -m "Update" }'],
         ['Read, Write & JSON', 'Read files and parse/format JSON natively.', '$cfg = Get-Content config.json -Raw | ConvertFrom-Json\n$cfg | ConvertTo-Json -Depth 5 | Set-Content out.json -Encoding UTF8'],
-        ['HTTP Requests (Invoke-RestMethod)', 'Call REST APIs or local AI servers from PowerShell.', 'Invoke-RestMethod "http://192.168.43.8/craft/librarycraft/api/api.php?action=info"'],
-        ['Network & Port Diagnostics', 'Test TCP port connectivity and inspect listening ports.', 'Test-NetConnection -ComputerName 192.168.43.8 -Port 3307\nGet-NetTCPConnection -State Listen | Select-Object LocalPort, OwningProcess'],
+        ['HTTP Requests (Invoke-RestMethod)', 'Call REST APIs or local AI servers from PowerShell.', 'Invoke-RestMethod "http://192.168.1.8/craft/librarycraft/api/api.php?action=info"'],
+        ['Network & Port Diagnostics', 'Test TCP port connectivity and inspect listening ports.', 'Test-NetConnection -ComputerName 192.168.1.8 -Port 3307\nGet-NetTCPConnection -State Listen | Select-Object LocalPort, OwningProcess'],
         ['Processes & Services', 'Inspect or restart Windows services and processes.', 'Get-Process node, python -ErrorAction SilentlyContinue\nGet-Service | Where-Object Status -eq "Running" | Select-Object -First 15'],
-        ['Copy / Mirror Folders', 'Copy files cleanly including UNC network paths.', 'Copy-Item -LiteralPath ".\\js\\*.js" -Destination "\\\\192.168.43.8\\Web\\craft\\librarycraft\\js\\" -Force'],
+        ['Copy / Mirror Folders', 'Copy files cleanly including UNC network paths.', 'Copy-Item -LiteralPath ".\\js\\*.js" -Destination "\\\\192.168.1.8\\Web\\craft\\librarycraft\\js\\" -Force'],
         ['Fix Script Execution Policy', 'Allow running local PowerShell scripts for the current user.', 'Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned'],
         ['Find Largest Files in Folder', 'Spot what is eating disk space quickly.', 'Get-ChildItem -Recurse -File -ErrorAction SilentlyContinue | Sort-Object Length -Descending | Select-Object -First 15 Name, @{N="MB";E={[math]::Round($_.Length/1MB,2)}}, DirectoryName'],
         ['Zip & Unzip Archives', 'Compress or extract .zip archives natively.', 'Compress-Archive -Path .\\librarycraft\\* -DestinationPath .\\librarycraft.zip -Force\nExpand-Archive -Path .\\librarycraft.zip -DestinationPath .\\out -Force'],
         ['Download File from URL', 'Save a remote file directly to disk.', 'Invoke-WebRequest -Uri "https://example.com/file.zip" -OutFile ".\\file.zip"'],
         ['Verify SHA-256 File Hash', 'Check integrity of downloaded installers or backups.', 'Get-FileHash -Path ".\\file.zip" -Algorithm SHA256'],
         ['Search & Replace Inside a File', 'Replace text in a UTF-8 file cleanly.', '(Get-Content -Raw -Encoding UTF8 .\\app.js) -replace "oldText", "newText" | Set-Content -Encoding UTF8 .\\app.js'],
-        ['Map a Network Drive (UNC)', 'Persist or temporarily mount a Samba/Windows share.', 'net use Z: \\\\192.168.43.8\\Web /persistent:yes\n# Disconnect:\nnet use Z: /delete']
+        ['Map a Network Drive (UNC)', 'Persist or temporarily mount a Samba/Windows share.', 'net use Z: \\\\192.168.1.8\\Web /persistent:yes\n# Disconnect:\nnet use Z: /delete']
       ]
     },
     agents: {
@@ -96,7 +96,7 @@
       items: [
         ['Git Daily Workflow', 'Stage, commit, check diff, and push cleanly.', 'git status --short\ngit diff --stat\ngit add -A\ngit commit -m "Describe the change"\ngit push'],
         ['GitHub CLI (gh) Repo & Release', 'Create repos and publish tagged releases from the terminal.', 'gh auth status\ngh repo create xoxide101/myrepo --public --source=. --remote=origin --push\ngh release create v1.0.0 --title "v1.0.0" --notes "Release notes"'],
-        ['MariaDB / MySQL Dump & Restore', 'Back up and restore a database cleanly.', 'mysqldump -h 192.168.43.8 -P 3307 -u librarycraft -p librarycraft > backup.sql\nmysql -h 192.168.43.8 -P 3307 -u librarycraft -p librarycraft < backup.sql'],
+        ['MariaDB / MySQL Dump & Restore', 'Back up and restore a database cleanly.', 'mysqldump -h 192.168.1.8 -P 3307 -u librarycraft -p librarycraft > backup.sql\nmysql -h 192.168.1.8 -P 3307 -u librarycraft -p librarycraft < backup.sql'],
         ['SQL Essential Queries', 'Filter, aggregate, join, and index tables.', 'SELECT word, COUNT(*) AS n FROM senses GROUP BY word ORDER BY n DESC LIMIT 20;\nCREATE INDEX idx_word ON senses(word);'],
         ['Docker & Compose Essentials', 'Start stack in background, tail logs, and shell into a container.', 'docker compose up -d\ndocker compose ps\ndocker compose logs -f --tail=100\ndocker exec -it mycontainer sh'],
         ['Git Undo, Restore & Stash', 'Safely unstage files, undo last commit (keeping edits), or stash work.', 'git restore --staged file.js\ngit reset --soft HEAD~1\ngit stash push -m "wip"\ngit stash pop'],
@@ -123,7 +123,7 @@
         ['NULLs, Strings & Dates', 'Cross-engine COALESCE vs. IFNULL/ISNULL and date math.', '-- Standard (all 3 engines):\nSELECT COALESCE(nickname, username, \'Guest\') FROM users;\n\n-- MySQL / MariaDB:\nSELECT IFNULL(note, \'\'), DATE_ADD(NOW(), INTERVAL 7 DAY);\n\n-- MS SQL Server (T-SQL):\nSELECT ISNULL(note, \'\'), DATEADD(day, 7, GETDATE());'],
         ['Users & Permissions (MySQL/MariaDB vs. MS SQL)', 'Create a least-privilege application account.', '-- MySQL / MariaDB:\nCREATE USER \'appuser\'@\'%\' IDENTIFIED BY \'StrongPass!\';\nGRANT SELECT, INSERT, UPDATE, DELETE ON librarycraft.* TO \'appuser\'@\'%\';\nFLUSH PRIVILEGES;\n\n-- MS SQL Server (T-SQL):\nCREATE LOGIN appuser WITH PASSWORD = \'StrongPass!\';\nUSE librarycraft; CREATE USER appuser FOR LOGIN appuser;\nALTER ROLE db_datareader ADD MEMBER appuser;\nALTER ROLE db_datawriter ADD MEMBER appuser;'],
         ['Inspect Tables & DB Sizes', 'List databases, tables, columns, and disk usage.', '-- MySQL / MariaDB:\nSHOW DATABASES;\nSHOW TABLES;\nDESCRIBE words;\n\n-- MS SQL Server (T-SQL):\nSELECT name FROM sys.databases;\nSELECT name FROM sys.tables ORDER BY name;\nEXEC sp_help \'words\';'],
-        ['Backup & Restore (mysqldump vs. T-SQL BACKUP)', 'Full database backup and restore commands.', '# MySQL / MariaDB (CLI):\nmysqldump -h 192.168.43.8 -P 3307 -u librarycraft -p --single-transaction librarycraft > backup.sql\nmysql -h 192.168.43.8 -P 3307 -u librarycraft -p librarycraft < backup.sql\n\n-- MS SQL Server (T-SQL):\nBACKUP DATABASE librarycraft TO DISK = \'C:\\Backups\\librarycraft.bak\' WITH FORMAT, COMPRESSION;\nRESTORE DATABASE librarycraft FROM DISK = \'C:\\Backups\\librarycraft.bak\' WITH REPLACE;']
+        ['Backup & Restore (mysqldump vs. T-SQL BACKUP)', 'Full database backup and restore commands.', '# MySQL / MariaDB (CLI):\nmysqldump -h 192.168.1.8 -P 3307 -u librarycraft -p --single-transaction librarycraft > backup.sql\nmysql -h 192.168.1.8 -P 3307 -u librarycraft -p librarycraft < backup.sql\n\n-- MS SQL Server (T-SQL):\nBACKUP DATABASE librarycraft TO DISK = \'C:\\Backups\\librarycraft.bak\' WITH FORMAT, COMPRESSION;\nRESTORE DATABASE librarycraft FROM DISK = \'C:\\Backups\\librarycraft.bak\' WITH REPLACE;']
       ]
     },
     web: {
